@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 class PrintTest : UiTest() {
     private fun hot() { printer.nozzleTemp = 210.0; printer.nozzleTarget = 210.0; printer.bedTemp = 60.0; printer.bedTarget = 60.0; printer.fan = 0.89; printer.zOffset = -0.05 }
@@ -146,6 +147,13 @@ class PrintTest : UiTest() {
         printer.nozzleTemp = 150.0
         start(fontScale = 1.6f); see("45 percent")
         shoot("print_large_text")
+    }
+
+    @Config(qualifiers = "w914dp-h411dp-land-420dpi")
+    @Test fun landscape() {
+        hot(); printer.printing("bracket_v4.gcode", 0.45)
+        start(); see("45 percent")
+        shoot("print_landscape")
     }
 
     @Test fun `the More sheet`() {

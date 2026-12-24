@@ -3,8 +3,11 @@ package app.moonrake.ui.print
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +23,7 @@ import app.moonrake.core.control.Gcode
 import app.moonrake.core.model.Heater
 import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
+import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.SessionState
 import app.moonrake.core.text.Format
 import app.moonrake.ui.Ui
@@ -94,8 +98,8 @@ private fun HeaterSheet(
 }
 
 @Composable
-private fun Quick(options: List<Pair<String, Int>>, value: Int, onPick: (Int) -> Unit) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    for ((label, v) in options) PillButton(label, { onPick(v) }, Modifier.weight(1f), height = 48.dp, enabled = v != value)
+private fun Quick(options: List<Pair<String, Int>>, value: Int, onPick: (Int) -> Unit) = Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    for ((label, v) in options) PillButton(label, { onPick(v) }, Modifier.weight(1f).fillMaxHeight(), height = 48.dp, inset = 8.dp, enabled = v != value)
 }
 
 @Composable
@@ -127,7 +131,7 @@ private fun PreheatSheet(ui: Ui, status: Status, info: PrinterInfo, close: () ->
 
 @Composable
 private fun PercentSheet(
-    ui: Ui, title: String, about: String?, current: Double?, range: IntRange, step: Int, quick: List<Int>, key: String, close: () -> Unit, send: suspend (Int) -> app.moonrake.core.session.Outcome,
+    ui: Ui, title: String, about: String?, current: Double?, range: IntRange, step: Int, quick: List<Int>, key: String, close: () -> Unit, send: suspend (Int) -> Outcome,
 ) {
     val now = ((current ?: 0.0) * 100).roundToInt()
     Sheet(title, close, about ?: "Now $now%") {
@@ -150,7 +154,7 @@ private fun ZOffsetSheet(ui: Ui, status: Status, close: () -> Unit) = Sheet("Z o
     TextTap("Set back to 0", {
         close()
         ui.ask(Ask("Set the Z offset to 0?", "The nozzle ${if (z < 0) "moves up" else "moves down"} by ${Format.fixed(kotlin.math.abs(z), 3)} mm right away.", "Set to 0") { ui.act("z") { c.resetZ() } })
-    }, Modifier.padding(top = 0.dp), enabled = kotlin.math.abs(z) > 0.0005)
+    }, enabled = kotlin.math.abs(z) > 0.0005)
 }
 
 @Composable

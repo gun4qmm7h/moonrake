@@ -45,13 +45,15 @@ fun PillButton(
     enabled: Boolean = true,
     busy: Boolean = false,
     height: Dp = 58.dp,
+    /** Space on both sides of the text. */
+    inset: Dp = 18.dp,
 ) {
     val usable = enabled && !busy
     val ink = if (enabled) kind.ink else Ink.Off
     Row(
         modifier.clip(RoundedCornerShape(height / 2)).background(if (enabled) kind.fill else Ink.Surface)
             .clickable(enabled = usable, role = Role.Button, onClick = onClick)
-            .heightIn(min = height).padding(PaddingValues(horizontal = 18.dp, vertical = 8.dp)),
+            .heightIn(min = height).padding(PaddingValues(horizontal = inset, vertical = 8.dp)),
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

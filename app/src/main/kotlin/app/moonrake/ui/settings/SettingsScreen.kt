@@ -34,7 +34,6 @@ import app.moonrake.ui.parts.Screen
 import app.moonrake.ui.parts.Sheet
 import app.moonrake.ui.parts.ToggleRow
 import app.moonrake.ui.parts.hasAccess
-import app.moonrake.ui.parts.openAppSettings
 import app.moonrake.ui.parts.rememberRequest
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
@@ -52,21 +51,23 @@ fun SettingsScreen(ui: Ui) {
     var hasKey by remember { mutableStateOf(graph.vault.present) }
     val allowed = hasAccess(Access.Notifications)
     fun change(f: (app.moonrake.data.Settings) -> app.moonrake.data.Settings) = graph.settings.update(f)
-    val turnOn = rememberRequest(Access.Notifications) { ok -> change { it.copy(alerts = ok) }; if (!ok) ui.say("Android does not let Moonrake show notifications.") }
+    // Also stored after a "no": the row below then says what is in the way.
+    val turnOn = rememberRequest(Access.Notifications, orSettings = true) { change { it.copy(alerts = true) } }
+    val allowNetwork = rememberRequest(Access.LocalNetwork, orSettings = true) { ui.model.session.retryNow() }
 
     Screen(ui, "Settings", page = true) {
         GroupTitle("Printer")
         ListRow("Address", detail = s.endpoint?.label, icon = Glyphs.Settings, onClick = { edit = Edit.Address })
         ListRow("API key", detail = if (hasKey) "Stored on this phone" else "None. Most home networks do not need one.", icon = Glyphs.Lock, onClick = { edit = Edit.Key })
         if (!hasAccess(Access.LocalNetwork)) {
-            ListRow("Local network access is off", detail = "Android may block the way to the printer. Tap to allow it.", icon = Glyphs.Warning, iconTint = Ink.Amber, onClick = { openAppSettings(context) })
+            ListRow("Local network access is off", detail = "Android may block the way to the printer. Tap to allow it.", icon = Glyphs.Warning, iconTint = Ink.Amber, onClick = allowNetwork)
         }
 
         GroupTitle("Alerts")
         val on = s.alerts && allowed
-        ToggleRow("Alerts", on, { if (it) turnOn() else change { c -> c.copy(alerts = false) } }, detail = "Watches the printer only while something is printing")
+        ToggleRow("Notify me about prints", on, { if (it) turnOn() else change { c -> c.copy(alerts = false) } }, detail = "Watches the printer only while something is printing")
         if (s.alerts && !allowed) {
-            ListRow("Notifications are blocked", detail = "Tap to allow them in Android's settings.", icon = Glyphs.Warning, iconTint = Ink.Amber, onClick = { openAppSettings(context) })
+            ListRow("Notifications are blocked", detail = "Android does not let Moonrake show any. Tap to allow them.", icon = Glyphs.Warning, iconTint = Ink.Amber, onClick = turnOn)
         }
         ToggleRow("Finished", s.alertFinished, { v -> change { it.copy(alertFinished = v) } }, enabled = on)
         ToggleRow("Paused or out of filament", s.alertAttention, { v -> change { it.copy(alertAttention = v) } }, enabled = on)

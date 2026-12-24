@@ -28,11 +28,16 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         setContent { Root(graph.model) }
-        // Alerts need the monitor, and Android allows starting it only from here, while the app is on screen.
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(graph.session.state, graph.settings.flow) { state, settings -> settings.alerts && state.live && state.status?.print?.state?.active == true }
-                    .distinctUntilChanged().collect { if (it && graph.alerts.active) PrintMonitor.start(this@MainActivity) }
+                // Null while it is unknown whether something is printing, or nobody wants to be told.
+                combine(graph.session.state, graph.settings.flow) { state, settings -> state.status?.print?.state?.active.takeIf { state.live && settings.alerts } }
+                    .distinctUntilChanged().collect { printing ->
+                        // Alerts need the monitor, and Android allows starting it only from here, while the app is on screen.
+                        if (printing == true && graph.alerts.active) PrintMonitor.start(this@MainActivity)
+                        // How the last print ended is on screen now. A notification about it would only come late.
+                        if (printing == false && PrintMonitor.running == null) graph.alerts.forget()
+                    }
             }
         }
     }

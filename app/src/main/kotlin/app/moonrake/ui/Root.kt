@@ -51,6 +51,7 @@ import app.moonrake.ui.move.MoveScreen
 import app.moonrake.ui.parts.AskDialog
 import app.moonrake.ui.parts.ListRow
 import app.moonrake.ui.parts.Sheet
+import app.moonrake.ui.parts.isShort
 import app.moonrake.ui.print.PrintScreen
 import app.moonrake.ui.print.ringColor
 import app.moonrake.ui.settings.SettingsScreen
@@ -119,7 +120,8 @@ private fun TabBar(ui: Ui) {
     val state by ui.state()
     val tint = ringColor(state)
     val inset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = inset.coerceAtLeast(22.dp)).selectableGroup()) {
+    val short = isShort()
+    Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = if (short) 0.dp else 6.dp, bottom = inset.coerceAtLeast(if (short) 6.dp else 22.dp)).selectableGroup()) {
         for (t in Tab.entries) {
             val on = t == ui.nav.tab
             val ink: Color = if (on) tint else Ink.Dim

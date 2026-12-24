@@ -1,7 +1,8 @@
 package app.moonrake.ui.print
 
-import android.content.res.Configuration
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -26,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,6 +55,8 @@ import app.moonrake.ui.parts.Pill
 import app.moonrake.ui.parts.PillButton
 import app.moonrake.ui.parts.Screen
 import app.moonrake.ui.parts.ValueCell
+import app.moonrake.ui.parts.blockedByAndroid
+import app.moonrake.ui.parts.isShort
 import app.moonrake.ui.parts.retrySeconds
 import app.moonrake.ui.parts.ticking
 import app.moonrake.ui.theme.Glyphs
@@ -69,13 +71,13 @@ internal enum class Panel { Nozzle, Bed, Preheat, Fan, Speed, Flow, ZOffset, Det
 fun PrintScreen(ui: Ui) {
     val state by ui.state()
     var panel by remember { mutableStateOf<Panel?>(null) }
-    val wide = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Screen(ui, PrintText.title(state), arrangement = Arrangement.SpaceBetween) {
+    val wide = isShort()
+    Screen(ui, PrintText.title(state), scroll = !wide, arrangement = Arrangement.SpaceBetween) {
         val ring: @Composable () -> Unit = { ProgressRing(ui, state) { if (Stage.of(state).let { it.active || it.over }) panel = Panel.Details } }
         if (wide) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ring() }
-                Column(Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(16.dp)) { Below(ui, state) { panel = it } }
+                Column(Modifier.weight(1.3f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { Below(ui, state) { panel = it } }
             }
         } else {
             Spacer(Modifier.height(0.dp)) // The gap under the title is as large as the others.
@@ -93,10 +95,11 @@ fun PrintScreen(ui: Ui) {
 @Composable
 private fun ProgressRing(ui: Ui, state: SessionState, onClick: () -> Unit) {
     val words = PrintText.ring(state)
-    val link = if (words == null) LinkText.of(state, ui.model.session.endpoint?.label.orEmpty()) else null
+    val blocked = blockedByAndroid(ui, state)
+    val link = if (words == null) LinkText.of(state, ui.model.session.endpoint?.label.orEmpty(), blocked) else null
     val big = words?.big ?: link!!.word
     val wait = retrySeconds(ui, state.link)
-    val small = words?.small ?: if (wait != null && link!!.word == "Offline") (if (wait < 1) "Trying again" else "Trying again in $wait s") else link!!.short
+    val small = words?.small ?: if (wait != null && link!!.word == "Offline" && !blocked) (if (wait < 1) "Trying again" else "Trying again in $wait s") else link!!.short
     val tap = Stage.of(state).let { it.active || it.over }
     Ring(words?.fraction, ringColor(state)) { scale ->
         val spoken = Modifier.clearAndSetSemantics {
@@ -191,7 +194,7 @@ private fun cancel(ui: Ui, path: String) = Ask(
 /** Under the ring while there is nothing live to show. */
 @Composable
 private fun ColumnScope.Away(ui: Ui, state: SessionState) {
-    val words = LinkText.of(state, ui.model.session.endpoint?.label.orEmpty())
+    val words = LinkText.of(state, ui.model.session.endpoint?.label.orEmpty(), blockedByAndroid(ui, state))
     val now = ticking(ui, 1_000)
     Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(words.text, style = if (words.calm) Type.Label else Type.Body, textAlign = TextAlign.Center)

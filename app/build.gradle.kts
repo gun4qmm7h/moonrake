@@ -66,7 +66,7 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
-                it.maxHeapSize = "1400m"
+                it.maxHeapSize = "1000m"
                 it.jvmArgs("-XX:+UseSerialGC")
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 // Screenshots are for people to look at. They are written on every run and not compared.

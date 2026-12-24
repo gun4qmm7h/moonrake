@@ -28,7 +28,7 @@ class CheckJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        work = scope.launch { jobFinished(params, run(params.jobId)) }
+        work = scope.launch { jobFinished(params, check(this@CheckJob, params.jobId)) }
         return true
     }
 
@@ -36,27 +36,27 @@ class CheckJob : JobService() {
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
 
-    /** Returns true to be called again. */
-    private suspend fun run(id: Int): Boolean {
-        val center = graph.alerts
-        // The monitor is on it already.
-        if (PrintMonitor.running != null || !center.active) return false
-        val job = center.waiting.job
-        if (id == FOLLOW && (job == null || System.currentTimeMillis() / 1000.0 - job.startedAt > FOLLOW_MAX_S)) return false
-        val follower = center.follower() ?: return false
-        return try {
-            val look = center.look(follower, discover = id == PERIODIC)
-            id == FOLLOW && look.watching != null
-        } catch (_: IOException) {
-            id == FOLLOW
-        }
-    }
-
     companion object {
         const val FOLLOW = 1
         const val PERIODIC = 2
         private const val MINUTE = 60_000L
         private const val FOLLOW_MAX_S = 7 * 24 * 3600.0
+
+        /** The work itself. Returns true to be called again. */
+        internal suspend fun check(context: Context, id: Int): Boolean {
+            val center = context.graph.alerts
+            // The monitor is on it already.
+            if (PrintMonitor.running != null || !center.active) return false
+            val job = center.waiting.job
+            if (id == FOLLOW && (job == null || System.currentTimeMillis() / 1000.0 - job.startedAt > FOLLOW_MAX_S)) return false
+            val follower = center.follower() ?: return false
+            return try {
+                val look = center.look(follower, discover = id == PERIODIC)
+                id == FOLLOW && look.watching != null
+            } catch (_: IOException) {
+                id == FOLLOW
+            }
+        }
 
         private fun job(context: Context, id: Int, settings: Settings): JobInfo.Builder {
             // A home address is only worth trying from home. Over mobile data the request would go nowhere, or to a stranger.

@@ -1,15 +1,23 @@
 package app.moonrake
 
+import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.platform.app.InstrumentationRegistry
+import app.moonrake.alerts.Pace
 import app.moonrake.core.net.Endpoint
 import app.moonrake.core.rpc.Http
 import app.moonrake.core.session.PrinterSession
@@ -20,6 +28,7 @@ import app.moonrake.ui.Nav
 import app.moonrake.ui.Page
 import app.moonrake.ui.Root
 import app.moonrake.ui.Tab
+import app.moonrake.ui.parts.Access
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import kotlinx.coroutines.cancel
@@ -30,8 +39,10 @@ import org.junit.Rule
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -62,8 +73,12 @@ object TestSealer : Sealer {
     override fun open(sealed: ByteArray) = flip(sealed)
 }
 
-class TestApp : MoonrakeApp() {
-    override fun createGraph() = Graph(this, TestSealer, client = Http.client(connectMs = 1_500, readMs = 5_000).newBuilder().socketFactory(LoopbackOnly).build())
+open class TestApp : MoonrakeApp() {
+    protected open val pace = Pace(refreshMs = 400, retryMs = 50)
+    override fun createGraph() = Graph(
+        this, TestSealer, pace = pace,
+        client = Http.client(connectMs = 1_500, readMs = 5_000).newBuilder().socketFactory(LoopbackOnly).build(),
+    )
 }
 
 const val PIXEL_8 = "w411dp-h914dp-420dpi"
@@ -83,8 +98,11 @@ abstract class UiTest {
     val nav = Nav()
     val graph: Graph get() = (RuntimeEnvironment.getApplication() as TestApp).graph
     private var hold: PrinterSession.Hold? = null
+    lateinit var activity: ComponentActivity
 
     @Before fun startMock() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true) // Otherwise a tapped row keeps the keyboard focus highlight.
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(*Access.entries.map { it.permission }.toTypedArray())
         printer = MockPrinter(pace = 1.0, tickMs = 50)
         mock = MockMoonraker(printer).start()
         printer.tilt(0.0, -0.24, 0.12, 0.31)
@@ -96,16 +114,16 @@ abstract class UiTest {
         mock.close()
     }
 
-    /** Shows the app. With [live] it waits until the values of the mock printer are on screen. */
-    fun start(tab: Tab = Tab.Print, page: Page? = null, live: Boolean = true, fontScale: Float = 1f, key: String? = null) {
+    /** Shows the app. With [live] it waits until the values of the mock printer are on screen. [first] is a freshly installed app. */
+    fun start(tab: Tab = Tab.Print, page: Page? = null, live: Boolean = true, fontScale: Float = 1f, key: String? = null, first: Boolean = false) {
         if (fontScale != 1f) RuntimeEnvironment.setFontScale(fontScale)
         nav.show(tab)
         page?.let(nav::open)
-        graph.settings.update { it.copy(endpoint = Endpoint("127.0.0.1", mock.port), alertsOffered = true) }
+        if (!first) graph.settings.update { it.copy(endpoint = Endpoint("127.0.0.1", mock.port), alertsOffered = true) }
         graph.vault.write(key)
         hold = graph.session.hold()
         graph.connect()
-        compose.setContent { Root(graph.model, nav) }
+        compose.setContent { activity = LocalActivity.current as ComponentActivity; Root(graph.model, nav) }
         if (live) until("the connection is live") { graph.session.state.value.live }
     }
 
@@ -135,6 +153,28 @@ abstract class UiTest {
         compose.waitForIdle()
     }
 
+    /** Replaces what is in the only text field on screen. */
+    fun type(text: String) { compose.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement(text); compose.waitForIdle() }
+
+    /** Takes [access] away again. All are granted by default. */
+    fun deny(access: Access) = shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(access.permission)
+
+    /** What Android's permission question is about, if the app has asked. */
+    val asked: String? get() = shadowOf(activity).lastRequestedPermission?.requestedPermissions?.single()
+
+    /** Answers Android's permission question. */
+    fun answer(yes: Boolean) {
+        val question = shadowOf(activity).lastRequestedPermission
+        if (yes) shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(*question.requestedPermissions)
+        val result = IntArray(question.requestedPermissions.size) { if (yes) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED }
+        compose.runOnUiThread {
+            // Android itself resets this before it passes the answer on.
+            ReflectionHelpers.setField(Activity::class.java, activity, "mHasCurrentPermissionsRequest", false)
+            @Suppress("DEPRECATION") activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, result)
+        }
+        compose.waitForIdle()
+    }
+
     /** Commands that reached the mock printer. */
     val sent: List<String> get() = printer.lines.toList()
     fun untilSent(line: String) = until("\"$line\" was sent, instead of $sent") { line in sent }
@@ -144,6 +184,7 @@ abstract class UiTest {
     @OptIn(ExperimentalRoborazziApi::class)
     fun shoot(name: String) {
         compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(600) // The highlight of the last tap fades.
         captureScreenRoboImage("../screenshots/$name.png")
     }
 

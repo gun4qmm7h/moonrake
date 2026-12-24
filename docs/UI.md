@@ -86,6 +86,11 @@ message.
 
 Newest first. Rebase onto `main` if you need one.
 
+- `UiTest`: `type(text)` for the text field on screen, `deny(Access.…)`, `asked` and `answer(yes)` for Android's permission
+  questions, `start(first = true)` for a fresh install. Screenshots no longer show the highlight of the last tap.
+- `isShort()` tells that the phone lies on its side; `Screen` and the tab bar then use less space.
+- `PillButton(inset = …)` for narrow buttons. Without access to the local network, `LinkNotice` explains that and offers to allow it.
+- Memory: the daemon's size is set in `~/.gradle/gradle.properties` on this machine, for all worktrees alike.
 - `Asks.startPrint`: the button that goes ahead now says "Start" instead of "Print", which was also the name of a tab.
 - `UiTest.shows`, `see`, `gone` and `text` also match what a screen reader says (content descriptions).
 - `UiTest.start` marks the one-time alerts offer as answered, so it does not cover the screen.

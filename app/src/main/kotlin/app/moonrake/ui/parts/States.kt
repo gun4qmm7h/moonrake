@@ -68,11 +68,15 @@ fun ColumnScope.Notice(title: String, text: String?, icon: ImageVector? = null, 
 data class LinkWords(val title: String, val text: String, val word: String, val short: String, val calm: Boolean = false)
 
 object LinkText {
-    fun of(s: SessionState, address: String): LinkWords = when (val l = s.link) {
+    /** [blocked]: Android keeps the app away from the local network, see [blockedByAndroid]. */
+    fun of(s: SessionState, address: String, blocked: Boolean = false): LinkWords = when (val l = s.link) {
         Link.Off -> LinkWords("Not connected", address, "Off", "Not connected", calm = true)
         Link.Connecting -> LinkWords("Connecting", address, "Connecting", "One moment", calm = true)
-        is Link.Waiting -> if (l.error == LinkError.Unauthorized) LinkWords("API key needed", why(l.error, address), "Locked", "API key needed")
-        else LinkWords("Offline", why(l.error, address), "Offline", "Trying again")
+        is Link.Waiting -> when {
+            l.error == LinkError.Unauthorized -> LinkWords("API key needed", why(l.error, address), "Locked", "API key needed")
+            blocked -> LinkWords("Access is off", "Android keeps Moonrake from reaching devices on your network. Allow it, and the printer can be found at $address.", "Offline", "Access is off")
+            else -> LinkWords("Offline", why(l.error, address), "Offline", "Trying again")
+        }
         is Link.Online -> when (s.klippy) {
             KlippyState.Ready, KlippyState.Unknown -> LinkWords("Connecting", address, "Connecting", "One moment", calm = true)
             KlippyState.Startup -> LinkWords("Klipper is starting", "This takes a few seconds.", "Starting", "Klipper is starting", calm = true)
@@ -99,6 +103,14 @@ object LinkText {
     }
 }
 
+/**
+ * True when connecting has failed and the likely reason is a permission that the user has not granted. Not a condition for
+ * trying: a VPN such as Tailscale may well work without it.
+ */
+@Composable
+fun blockedByAndroid(ui: Ui, state: SessionState): Boolean =
+    !hasAccess(Access.LocalNetwork) && state.link is Link.Waiting && ui.model.session.endpoint?.isLocal == true
+
 /** Seconds until the next attempt, counting down. */
 @Composable
 fun retrySeconds(ui: Ui, link: Link): Int? {
@@ -112,7 +124,7 @@ fun retrySeconds(ui: Ui, link: Link): Int? {
 /** The whole-screen version for tabs other than Print. */
 @Composable
 fun ColumnScope.LinkNotice(ui: Ui, state: SessionState) {
-    val words = LinkText.of(state, ui.model.session.endpoint?.label ?: "No printer is set up yet")
+    val words = LinkText.of(state, ui.model.session.endpoint?.label ?: "No printer is set up yet", blockedByAndroid(ui, state))
     val wait = retrySeconds(ui, state.link)
     Notice(words.title, words.text) {
         LinkButtons(ui, state, wait)
@@ -127,6 +139,11 @@ fun ColumnScope.LinkButtons(ui: Ui, state: SessionState, wait: Int?) {
     val link = state.link
     when {
         link is Link.Waiting && link.error == LinkError.Unauthorized -> PillButton("Settings", { ui.nav.open(Page.Settings) }, wide, Pill.Primary, Glyphs.Settings)
+        blockedByAndroid(ui, state) -> {
+            val allow = rememberRequest(Access.LocalNetwork, orSettings = true) { ui.model.session.retryNow() }
+            PillButton("Allow access", allow, wide, Pill.Primary)
+            PillButton("Try anyway", { ui.model.session.retryNow() }, wide, icon = Glyphs.Refresh)
+        }
         link is Link.Waiting -> PillButton(if (wait == null || wait < 1) "Try now" else "Try now (again in $wait s)", { ui.model.session.retryNow() }, wide, Pill.Primary, Glyphs.Refresh)
         link !is Link.Online -> Unit
         state.klippy == KlippyState.Shutdown || state.klippy == KlippyState.Error -> {

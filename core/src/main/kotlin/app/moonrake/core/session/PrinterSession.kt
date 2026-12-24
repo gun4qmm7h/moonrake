@@ -276,7 +276,7 @@ class PrinterSession(
                 // On the reader thread, before any later update.
                 val status = tree.reset(result.obj()?.obj("status") ?: JsonObject(emptyMap()))
                 following = true
-                _state.update { it.copy(link = Link.Online(since), klippy = KlippyState.Ready, klippyMessage = "", info = info, status = status) }
+                _state.update { it.copy(link = Link.Online(since), klippy = KlippyState.Ready, klippyMessage = "", info = info, status = status, lastSeen = seen(it, status)) }
             }
             _events.tryEmit(SessionEvent.Synced)
             afterStatus()

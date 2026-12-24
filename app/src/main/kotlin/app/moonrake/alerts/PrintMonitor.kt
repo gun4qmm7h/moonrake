@@ -35,6 +35,18 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 
+/** How often the monitor looks, and how long it keeps trying. Tests use shorter times. */
+data class Pace(
+    /** While all is well. Changes at the printer are noticed at once anyway, this only refreshes the progress. */
+    val refreshMs: Long = 60_000,
+    /** After the first failed look, then twice as long each time, up to [refreshMs]. */
+    val retryMs: Long = 5_000,
+    /** Alarm for deep sleep, in which all other waiting stands still. */
+    val heartbeatMs: Long = 10 * 60_000,
+    /** Without any contact for this long, a job takes over that costs less battery. */
+    val giveUpMs: Long = 30 * 60_000,
+)
+
 /**
  * Watches one print and then goes away. It is started while the app is on screen and a print is active, holds a silent
  * line to the printer, and stops itself as soon as the outcome is known. No print, no service.
@@ -57,6 +69,7 @@ class PrintMonitor : Service() {
 
     /** Reasons to doubt that the line is still up. */
     private val doubts = Channel<Unit>(Channel.CONFLATED)
+    private val pace by lazy { graph.pace }
     private lateinit var wake: PowerManager.WakeLock
     private lateinit var heartbeat: PendingIntent
     private val alarms by lazy { getSystemService<AlarmManager>()!! }
@@ -149,7 +162,7 @@ class PrintMonitor : Service() {
             } else {
                 misses++
                 if (job == null && misses >= 4) break // Never saw the print, so there is nothing to follow.
-                if (job != null && SystemClock.elapsedRealtime() - contact > GIVE_UP_MS) {
+                if (job != null && SystemClock.elapsedRealtime() - contact > pace.giveUpMs) {
                     center.notifier.gaveUp(job.file)
                     CheckJob.follow(this@PrintMonitor)
                     break
@@ -157,10 +170,10 @@ class PrintMonitor : Service() {
                 if (misses > 1) center.notifier.showProgress(center.notifier.progress(last, job?.file, true))
             }
             // The alarm covers deep sleep, in which the wait below stands still.
-            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + HEARTBEAT_MS, heartbeat)
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + pace.heartbeatMs, heartbeat)
             if (look != null && doubts.tryReceive().isSuccess) line.mend()
             rest()
-            withTimeoutOrNull(if (misses == 0) REFRESH_MS else (5_000L shl (misses - 1).coerceAtMost(4)).coerceAtMost(REFRESH_MS)) { rings.receive() }
+            withTimeoutOrNull(if (misses == 0) pace.refreshMs else (pace.retryMs shl (misses - 1).coerceAtMost(4)).coerceAtMost(pace.refreshMs)) { rings.receive() }
         }
         keeper.cancel()
     }
@@ -181,8 +194,8 @@ class PrintMonitor : Service() {
                 r.join()
                 up.value = null
                 ring()
-                tries = if (SystemClock.elapsedRealtime() - began > REFRESH_MS) 0 else tries + 1
-                withTimeoutOrNull((5_000L shl tries.coerceAtMost(5)).coerceAtMost(120_000)) { hurry.receive() }
+                tries = if (SystemClock.elapsedRealtime() - began > pace.refreshMs) 0 else tries + 1
+                withTimeoutOrNull((pace.retryMs shl tries.coerceAtMost(5)).coerceAtMost(2 * pace.refreshMs)) { hurry.receive() }
             }
         }
 
@@ -199,10 +212,8 @@ class PrintMonitor : Service() {
     }
 
     companion object {
-        private const val REFRESH_MS = 60_000L
-        private const val HEARTBEAT_MS = 10 * 60_000L
+        /** A look never takes longer. The lock is given back as soon as it is done. */
         private const val AWAKE_MS = 30_000L
-        private const val GIVE_UP_MS = 30 * 60_000L
 
         @Volatile var running: PrintMonitor? = null
             private set

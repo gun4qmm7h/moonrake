@@ -61,6 +61,18 @@ class SessionTest {
         assertTrue("no state may be offline and still carry values", seen.none { !it.online && it.status != null })
     }
 
+    @Test fun `a print is remembered from the first look at it, before anything has changed`() = Rig(start = false, tickMs = 60_000).run {
+        printer.printing("bracket_v4.gcode", 0.4)
+        val hold = session.hold()
+        session.connectTo(endpoint, null)
+        live()
+        mock.down()
+        val lost = until("the drop") { !it.online }
+        assertEquals("bracket_v4.gcode", lost.lastSeen?.file)
+        assertTrue("about 40, it depends on whether the slicer's metadata was there yet: ${lost.lastSeen}", lost.lastSeen!!.percent in 39..40)
+        hold.close()
+    }
+
     @Test fun `a link that is dead on paper only is noticed`() = Rig().run {
         live()
         mock.muted = true

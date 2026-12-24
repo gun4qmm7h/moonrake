@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import app.moonrake.alerts.AlertCenter
 import app.moonrake.alerts.CheckJob
+import app.moonrake.alerts.Pace
 import app.moonrake.alerts.PrintMonitor
 import app.moonrake.core.control.Controls
 import app.moonrake.core.level.LevelGuide
@@ -27,7 +28,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 
 /** The app's long-lived parts, put together by hand. */
-class Graph(context: Context, sealer: Sealer = KeystoreSealer(), timings: Timings = Timings(), val client: OkHttpClient = Http.client()) {
+class Graph(context: Context, sealer: Sealer = KeystoreSealer(), timings: Timings = Timings(), val pace: Pace = Pace(), val client: OkHttpClient = Http.client()) {
     val context: Context = context.applicationContext
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(this.context.getSharedPreferences("settings", Context.MODE_PRIVATE))

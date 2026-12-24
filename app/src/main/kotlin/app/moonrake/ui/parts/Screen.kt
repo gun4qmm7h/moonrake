@@ -23,6 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,7 +54,8 @@ fun Screen(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val status = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(top = status.coerceAtLeast(40.dp), start = 24.dp, end = 24.dp)) {
+    val least = if (isShort()) 8.dp else 40.dp
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(top = status.coerceAtLeast(least), start = 24.dp, end = 24.dp)) {
         Header(ui, title, page, actions)
         if (scroll) {
             BoxWithConstraints(Modifier.weight(1f)) {
@@ -64,6 +67,10 @@ fun Screen(
         }
     }
 }
+
+/** A phone lying on its side. There is little height then, so the spacing shrinks. */
+@Composable
+fun isShort(): Boolean = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() } < 480.dp
 
 @Composable
 private fun Header(ui: Ui, title: String, page: Boolean, actions: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -51,8 +51,8 @@ class MockMoonraker(
     @Volatile var camera = MockCamera.Broken
     @Volatile private var ticks = 0
 
-    val sockets: Int get() = clients.count { !it.bridge }
-    val bridges: Int get() = clients.count { it.bridge }
+    val sockets: Int get() = clients.count { !it.bridge && !it.frozen }
+    val bridges: Int get() = clients.count { it.bridge && !it.frozen }
 
     /** Frames pushed without being asked for, by kind of connection. */
     val pushesToBridges = java.util.concurrent.atomic.AtomicInteger()
@@ -98,6 +98,11 @@ class MockMoonraker(
         accepted.clear()
     }
 
+    /**
+     * The phone has moved to another network: whatever was open stays open and silent, while new connections work.
+     */
+    fun freeze() = clients.forEach { it.frozen = true }
+
     /** The host is gone: nothing accepts connections until [up]. */
     fun down() { drop(); server?.close(); server = null }
     fun up() { muted = false; start(port) }
@@ -109,6 +114,7 @@ class MockMoonraker(
     // Websockets
 
     private inner class Client(val ws: WebSocket, val bridge: Boolean) {
+        @Volatile var frozen = false
         @Volatile var wanted: JsonObject? = null
         var template: JsonObject = JsonObject(emptyMap())
         var last: Map<String, Map<String, JsonElement>> = emptyMap()
@@ -125,7 +131,7 @@ class MockMoonraker(
         ticks++
         if (printer.klippy == "ready" || printer.klippy == "shutdown") {
             val tree = printer.tree()
-            for (c in clients) synchronized(c) {
+            for (c in clients) if (!c.frozen) synchronized(c) {
                 val wanted = c.wanted ?: return@synchronized
                 val now = select(tree, wanted)
                 val diff = now.mapValues { (o, f) -> f.filter { (k, v) -> c.last[o]?.get(k) != v } }.filter { it.value.isNotEmpty() }
@@ -152,7 +158,7 @@ class MockMoonraker(
     fun broadcast(method: String, params: JsonElement?) {
         if (muted) return
         val text = note(method, params)
-        clients.filter { !it.bridge }.forEach { it.ws.send(text) }
+        clients.filter { !it.bridge && !it.frozen }.forEach { it.ws.send(text) }
     }
 
     private inner class Listener(private val bridge: Boolean) : WebSocketListener() {
@@ -162,15 +168,15 @@ class MockMoonraker(
         override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { clients.remove(client) }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
-            if (muted) return
             val c = client ?: return
+            if (muted || c.frozen) return
             val o = json.parseToJsonElement(text) as? JsonObject ?: return
             val id = o["id"]
             val method = (o["method"] as? JsonPrimitive)?.contentOrNull ?: return
             val params = o["params"] as? JsonObject ?: JsonObject(emptyMap())
             calls += MockCall(if (bridge) "bridge:$method" else method, params)
             fun reply(r: Result<JsonElement>) {
-                if (muted) return
+                if (muted || c.frozen) return
                 val body = r.fold(
                     { mapOf("result" to it) },
                     { e -> mapOf("error" to js(mapOf("code" to (if (e is KlippyGone) 503 else if (e is NotFound) 404 else 400), "message" to (if (e is GcodeError) "{'error': 'WebRequestError', 'message': ${python(e.message.orEmpty())}}" else e.message)))) },

@@ -41,13 +41,14 @@ fun ringColor(state: SessionState): Color {
 
 /**
  * The progress ring of the approved design: 280 across, 12 wide. [fraction] null draws the empty track. [content] is laid
- * over it and gets the scale, which is below 1 only when there is not enough room.
+ * over it and gets the scale, which is below 1 only when there is not enough room. Needs a limited width; a limited height is
+ * respected as well.
  */
 @Composable
 fun Ring(fraction: Float?, color: Color, modifier: Modifier = Modifier, max: Dp = 280.dp, content: @Composable BoxScope.(Float) -> Unit) {
     val shown by animateFloatAsState(fraction?.coerceIn(0f, 1f) ?: 0f, tween(900, easing = FastOutSlowInEasing), label = "ring")
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val side = minOf(maxWidth, max)
+        val side = minOf(maxWidth, maxHeight, max)
         Box(Modifier.size(side)) {
             Canvas(Modifier.size(side)) {
                 val u = size.width / 280f
