@@ -13,9 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.platform.LocalView
@@ -41,13 +45,15 @@ private data class Spot(val at: Point, val down: Dp) : ParentDataModifier {
 /**
  * The bed as seen from above by someone in front of the printer: front at the bottom, marked with a handle and the word.
  * [draw] gets a function that turns the printer's millimetres into a position on the canvas. Nothing here is mirrored in
- * right-to-left languages, because the real bed is not either.
+ * right-to-left languages, because the real bed is not either. With [closeUp] it shows a piece of the bed, cut off at the
+ * edges.
  */
 @Composable
 fun BedMap(
     area: BedArea,
     modifier: Modifier = Modifier,
     max: Dp = 300.dp,
+    closeUp: Boolean = false,
     draw: DrawScope.(place: (Point) -> Offset) -> Unit = {},
     content: @Composable BedScope.() -> Unit = {},
 ) {
@@ -57,10 +63,14 @@ fun BedMap(
             content = { BedScope.content() },
             modifier = Modifier.widthIn(max = if (aspect >= 1f) max else max * aspect).fillMaxWidth().aspectRatio(aspect).drawBehind {
                 val line = 1.dp.toPx()
-                drawRoundRect(Ink.Off, Offset(line / 2, line / 2), size.copy(size.width - line, size.height - line), CornerRadius(20.dp.toPx()), Stroke(line))
+                val round = CornerRadius(20.dp.toPx())
+                val place = { p: Point -> area.place(p).let { Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat()) } }
+                if (closeUp) clipPath(Path().apply { addRoundRect(RoundRect(size.toRect(), round)) }) { draw(place) }
+                drawRoundRect(Ink.Off, Offset(line / 2, line / 2), size.copy(size.width - line, size.height - line), round, Stroke(line))
+                if (closeUp) return@drawBehind
                 val half = 22.dp.toPx()
                 drawLine(Ink.Dim, Offset(center.x - half, size.height - line / 2), Offset(center.x + half, size.height - line / 2), 4.dp.toPx(), StrokeCap.Round)
-                draw { p -> area.place(p).let { Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat()) } }
+                draw(place)
             },
         ) { children, limits ->
             val w = limits.maxWidth
@@ -75,7 +85,7 @@ fun BedMap(
                 }
             }
         }
-        Text("Front", Modifier.padding(top = 6.dp), style = Type.Small)
+        Text(if (closeUp) "Toward the front" else "Front", Modifier.padding(top = 6.dp), style = Type.Small)
     }
 }
 
