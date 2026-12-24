@@ -192,7 +192,8 @@ class PrinterSession(
         private val since = now()
         @Volatile private var following = false
         private var metaJob: Job? = null
-        private var metaFor: String? = null
+        /** The file whose metadata was asked for. */
+        @Volatile private var metaFor: String? = null
 
         override fun send(text: String): Boolean = socket?.send(text) ?: false
 
@@ -276,6 +277,8 @@ class PrinterSession(
                 return false
             }
             if (following) return true
+            // The metadata went with the old status. The same print may still be running, so the name alone would not bring it back.
+            metaFor = null
             _state.update { it.copy(link = Link.Online(since), klippyMessage = "") }
             val objects = rpc.call("printer.objects.list", timeoutMs = timings.call).obj()?.arr("objects").orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val info = readInfo(objects)
@@ -348,7 +351,11 @@ class PrinterSession(
                 } catch (_: RpcException) {
                     null // Deleted or never scanned. Progress then falls back to the plain file position.
                 }
-                if (meta != null) _state.update { if (tree.status.print.filename == file) it.copy(job = meta) else it }
+                if (meta != null) _state.update {
+                    val s = it.status
+                    // How much is printed counts from the first real move, which only the metadata tells. So what is remembered changes too.
+                    if (s == null || s.print.filename != file) it else it.copy(job = meta).let { n -> n.copy(lastSeen = seen(n, s)) }
+                }
             }
         }
     }

@@ -12,6 +12,7 @@ import app.moonrake.core.session.Link
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionState
+import app.moonrake.core.text.Format
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +56,27 @@ class SessionTest {
         assertEquals(0.4, s.progress!!.fraction, 0.01)
         assertNotNull(s.progress!!.remaining)
         assertEquals(100, s.progress!!.layers)
+    }
+
+    /** The share printed counts from the first real move, and only the metadata tells where that is. */
+    @Test fun `what is remembered agrees with what was shown, also right after the metadata came`() = Rig(start = false, tickMs = 60_000).run {
+        printer.printing("bracket_v4.gcode", 0.45)
+        val hold = session.hold()
+        session.connectTo(endpoint, null)
+        val s = until("metadata") { it.job != null }
+        assertEquals(45, Format.progress(s.progress!!.fraction, false))
+        assertEquals(45, s.lastSeen!!.percent)
+        hold.close()
+    }
+
+    /** Moonraker can lose its line to Klipper while Klipper goes on printing. */
+    @Test fun `the metadata is read again when Klipper was out of reach in the middle of a print`() = Rig(pace = 1.0).run {
+        printer.printing("bracket_v4.gcode", 0.45)
+        until("metadata") { it.job != null }
+        assertEquals(1, mock.called("server.files.metadata"))
+        mock.broadcast("notify_klippy_disconnected", null)
+        eventually("it was asked for again") { mock.called("server.files.metadata") == 2 }
+        until("the same print with its metadata") { it.live && it.job?.path == "bracket_v4.gcode" && it.progress?.layers == 100 }
     }
 
     @Test fun `after a drop nothing old is shown as live, and it comes back by itself`() = Rig(pace = 1.0).run {
