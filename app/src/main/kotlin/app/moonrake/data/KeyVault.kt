@@ -4,6 +4,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
 import java.security.KeyStore
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -49,9 +50,12 @@ class KeyVault(private val file: File, private val sealer: Sealer) {
 
     @Synchronized fun read(): String? = try {
         if (file.exists()) String(sealer.open(file.readBytes()), Charsets.UTF_8) else null
-    } catch (_: Exception) {
-        // The Keystore entry is gone, for example after moving to a new phone. The user has to enter the key again.
+    } catch (_: AEADBadTagException) {
+        // It was sealed with a Keystore entry that is gone. Nothing can open it any more, so the user has to enter it again.
         file.delete()
+        null
+    } catch (_: Exception) {
+        // The Keystore is in trouble at the moment. The next attempt may go better.
         null
     }
 

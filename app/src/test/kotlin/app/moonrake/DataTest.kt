@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.security.GeneralSecurityException
+import javax.crypto.AEADBadTagException
 
 class DataTest : AppTest() {
     private val key = "0123456789abcdef0123456789abcdef"
@@ -52,17 +53,24 @@ class DataTest : AppTest() {
         assertNull(graph.vault.read())
     }
 
-    @Test fun `a key that cannot be read or stored is dropped, not kept in the open`() {
-        val broken = object : Sealer {
-            override fun seal(plain: ByteArray): ByteArray = throw GeneralSecurityException("no keystore")
-            override fun open(sealed: ByteArray): ByteArray = throw GeneralSecurityException("the keystore entry is gone")
-        }
+    private class Broken(private val why: Exception) : Sealer {
+        override fun seal(plain: ByteArray): ByteArray = throw why
+        override fun open(sealed: ByteArray): ByteArray = throw why
+    }
+
+    @Test fun `a key that cannot be stored is dropped, not kept in the open`() {
         val file = File(app.noBackupFilesDir, "other")
-        assertFalse(KeyVault(file, broken).write(key))
+        assertFalse(KeyVault(file, Broken(GeneralSecurityException("no keystore"))).write(key))
         assertFalse(file.exists())
+    }
+
+    @Test fun `a key is forgotten only when nothing can read it any more`() {
+        val file = File(app.noBackupFilesDir, "other")
         assertTrue(KeyVault(file, TestSealer).write(key))
-        assertNull(KeyVault(file, broken).read())
-        assertFalse("useless from now on", file.exists())
+        assertNull(KeyVault(file, Broken(GeneralSecurityException("busy"))).read())
+        assertEquals("a keystore in trouble recovers", key, KeyVault(file, TestSealer).read())
+        assertNull(KeyVault(file, Broken(AEADBadTagException("sealed with an entry that is gone"))).read())
+        assertFalse(file.exists())
     }
 
     @Test fun `only the settings are backed up`() {
