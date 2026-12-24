@@ -3,12 +3,15 @@ package app.moonrake
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -27,6 +30,14 @@ abstract class LibraryTest : UiTest() {
     }
 
     fun tapTop(name: String) { top(name).performClick(); compose.waitForIdle() }
+
+    /** Scrolls a long list to a row and taps it. Rows further down do not exist until then. */
+    fun tapRow(name: String) {
+        until("the list is here") { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+        compose.onNode(hasClickAction() and hasText(name) and hasAnyAncestor(hasScrollToNodeAction())).performClick()
+        compose.waitForIdle()
+    }
 
     /** Fills in the field with that label. */
     fun type(label: String, text: String) {
