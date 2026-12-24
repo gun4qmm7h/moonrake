@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -24,7 +23,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -40,6 +38,7 @@ import app.moonrake.ui.Ui
 import app.moonrake.ui.parts.Field
 import app.moonrake.ui.parts.Hairline
 import app.moonrake.ui.parts.IconTap
+import app.moonrake.ui.parts.tapRow
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
@@ -86,7 +85,7 @@ private fun Offers(offers: List<Suggestion>, modifier: Modifier, onPick: (Sugges
     LazyColumn(modifier.fillMaxWidth().heightIn(max = 232.dp), rememberLazyListState(), contentPadding = PaddingValues(vertical = 4.dp), reverseLayout = true) {
         items(offers) { o ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPick(o) }.heightIn(min = 48.dp).padding(vertical = 5.dp),
+                Modifier.fillMaxWidth().tapRow(Modifier.clickable(role = Role.Button) { onPick(o) }).heightIn(min = 48.dp).padding(vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(MARK_GAP), verticalAlignment = Alignment.CenterVertically,
             ) {
                 Mark(if (o.recent) Glyphs.History else null, if (o.recent) "Sent before" else null)
