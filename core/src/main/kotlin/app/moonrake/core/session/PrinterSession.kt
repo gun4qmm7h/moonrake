@@ -140,7 +140,14 @@ class PrinterSession(
         while (true) {
             _state.update { SessionState(link = Link.Connecting, lastSeen = it.lastSeen) }
             openedAt = null
-            val error = runConnection(t)
+            val error = try {
+                runConnection(t)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Even a mistake in this code must not end the reconnecting, or the last values would stay on the screen.
+                LinkError.of(e)
+            }
             // A link that held for a while earns a quick retry.
             if (openedAt?.let { now() - it >= timings.stable } == true) attempt = 0
             val wait = backoff.delay(attempt)

@@ -6,8 +6,12 @@ import app.moonrake.core.rpc.Notification
 import app.moonrake.core.rpc.RpcClient
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.rpc.Wire
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
@@ -18,6 +22,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class JsonRpcTest {
@@ -102,6 +108,27 @@ class JsonRpcTest {
         rpc.onFrame("""{"jsonrpc":"2.0","method":"update","params":[]}""")
         r.await()
         assertEquals(listOf("full", "update"), order)
+    }
+
+    /** Once ended the app: a connection that closed at the very moment when its last call was answered. */
+    @Test fun `closing while the last answer arrives is safe and leaves nobody waiting`() {
+        val pool = Executors.newFixedThreadPool(2)
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        try {
+            repeat(40_000) { i ->
+                val rpc = RpcClient(FakeWire()) { }
+                val call = scope.async { runCatching { rpc.call("x", timeoutMs = null) } }
+                val start = CyclicBarrier(2)
+                val answer = pool.submit { start.await(); repeat(i % 40) { Thread.onSpinWait() }; rpc.onFrame("""{"jsonrpc":"2.0","result":{},"id":1}""") }
+                val close = pool.submit { start.await(); repeat(i / 40 % 40) { Thread.onSpinWait() }; rpc.close() }
+                answer.get(); close.get()
+                assertTrue("round $i", call.isCompleted)
+                assertEquals(0, rpc.waiting)
+            }
+        } finally {
+            pool.shutdownNow()
+            scope.cancel()
+        }
     }
 
     @Test fun `cancelling a call forgets it`() = runTest {

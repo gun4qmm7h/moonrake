@@ -15,7 +15,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.io.IOException
 
 /**
  * Short looks at the printer without any lasting service. Android decides when exactly, and later during deep sleep.
@@ -50,12 +49,8 @@ class CheckJob : JobService() {
             val job = center.waiting.job
             if (id == FOLLOW && (job == null || System.currentTimeMillis() / 1000.0 - job.startedAt > FOLLOW_MAX_S)) return false
             val follower = center.follower() ?: return false
-            return try {
-                val look = center.look(follower, discover = id == PERIODIC)
-                id == FOLLOW && look.watching != null
-            } catch (_: IOException) {
-                id == FOLLOW
-            }
+            val look = center.look(follower, discover = id == PERIODIC)
+            return id == FOLLOW && (look == null || look.watching != null)
         }
 
         private fun job(context: Context, id: Int, settings: Settings): JobInfo.Builder {

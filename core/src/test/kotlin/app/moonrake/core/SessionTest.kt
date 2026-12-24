@@ -3,16 +3,27 @@ package app.moonrake.core
 import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.mock.Safe
 import app.moonrake.core.model.PrintState
+import app.moonrake.core.net.Endpoint
+import app.moonrake.core.rpc.Connector
 import app.moonrake.core.rpc.LinkError
+import app.moonrake.core.rpc.LiveSocket
 import app.moonrake.core.session.Backoff
 import app.moonrake.core.session.Link
 import app.moonrake.core.session.Outcome
+import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.HttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,6 +31,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class SessionTest {
     @Test fun `connects, reads the printer and follows it`() = Rig().run {
@@ -71,6 +83,34 @@ class SessionTest {
         assertEquals("bracket_v4.gcode", lost.lastSeen?.file)
         assertTrue("about 40, it depends on whether the slicer's metadata was there yet: ${lost.lastSeen}", lost.lastSeen!!.percent in 39..40)
         hold.close()
+    }
+
+    /** Without this, one mistake while hanging up would leave the last values on the screen for good. */
+    @Test fun `trouble while hanging up does not end the reconnecting`() = runBlocking {
+        val opened = AtomicInteger()
+        val connector = object : Connector {
+            override suspend fun open(url: HttpUrl, apiKey: String?, onText: (String) -> Unit, onClosed: (LinkError) -> Unit): LiveSocket {
+                opened.incrementAndGet()
+                onClosed(LinkError.Closed)
+                return object : LiveSocket {
+                    override fun send(text: String) = false
+                    override fun close() = error("unexpected")
+                    override fun abort() = error("unexpected")
+                }
+            }
+            override suspend fun post(url: HttpUrl, apiKey: String?) = false
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = PrinterSession(connector, scope, Rig.FAST, Backoff { 0.0 })
+            session.hold()
+            session.connectTo(Endpoint("127.0.0.1", 1), null)
+            withTimeout(5_000) { session.state.first { it.link is Link.Waiting } }
+            assertNull(session.state.value.status)
+            withTimeout(5_000) { while (opened.get() < 3) { session.retryNow(); delay(10) } }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun `a link that is dead on paper only is noticed`() = Rig().run {

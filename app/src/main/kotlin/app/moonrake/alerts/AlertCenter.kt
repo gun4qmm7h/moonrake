@@ -9,6 +9,7 @@ import app.moonrake.core.alerts.Look
 import app.moonrake.core.alerts.MemoryStore
 import app.moonrake.core.alerts.OwnAct
 import app.moonrake.core.session.MoonHttp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import java.util.concurrent.ConcurrentHashMap
 
@@ -40,9 +41,18 @@ class AlertCenter(private val graph: Graph) {
 
     fun follower(): Follower? = graph.target?.let { Follower(MoonHttp(it, graph.client), store, { own.toMap() }, lock = lock) }
 
-    /** Looks once and posts what is new. Throws IOException when the printer is out of reach. */
-    suspend fun look(follower: Follower, discover: Boolean = false): Look {
-        val look = follower.look(discover)
+    /**
+     * Looks once and posts what is new. Returns null when the printer is out of reach, and also when its answer made no
+     * sense: the next look may go better, while an error here would end the watch over a running print.
+     */
+    suspend fun look(follower: Follower, discover: Boolean = false): Look? {
+        val look = try {
+            follower.look(discover)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
         look.alerts.filter { graph.settings.now.wants(it.kind) }.forEach(notifier::alert)
         if (look.watching?.paused != true) notifier.clearAttention(look)
         return look

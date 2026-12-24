@@ -141,7 +141,13 @@ class RpcClient(private val wire: Wire, private val onPush: (Notification) -> Un
 
     fun close() {
         closed.set(true)
-        val open = pending.keys.toList()
-        open.forEach { id -> pending.remove(id)?.answer?.completeExceptionally(RpcException.NoAnswer()) }
+        // Calls come and go on other threads meanwhile. Only the map's own iterator can cope with that. Kotlin's toList(),
+        // for one, looks at the size first and then fails if the last call has just gone.
+        val each = pending.values.iterator()
+        while (each.hasNext()) {
+            val p = each.next()
+            each.remove()
+            p.answer.completeExceptionally(RpcException.NoAnswer())
+        }
     }
 }

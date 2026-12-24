@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.IOException
 
 /** How often the monitor looks, and how long it keeps trying. Tests use shorter times. */
 data class Pace(
@@ -151,7 +150,7 @@ class PrintMonitor : Service() {
         var misses = 0
         while (center.active) {
             wake.acquire(AWAKE_MS)
-            val look = try { center.look(follower) } catch (_: IOException) { null }
+            val look = center.look(follower)
             val job = center.waiting.job
             if (look != null) {
                 contact = SystemClock.elapsedRealtime()
