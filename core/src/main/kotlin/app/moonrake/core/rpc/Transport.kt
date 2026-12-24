@@ -1,6 +1,5 @@
 package app.moonrake.core.rpc
 
-import app.moonrake.core.net.Endpoint
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Dispatcher
@@ -53,7 +52,7 @@ enum class LinkError {
 class ConnectRejected(val error: LinkError, message: String) : IOException(message)
 
 /** One websocket. Callbacks arrive in order on a single reader thread. */
-interface Socket1 : Wire {
+interface LiveSocket : Wire {
     /** Says goodbye properly. */
     fun close()
 
@@ -62,7 +61,7 @@ interface Socket1 : Wire {
 }
 
 interface Connector {
-    suspend fun open(endpoint: Endpoint, apiKey: String?, onText: (String) -> Unit, onClosed: (LinkError) -> Unit): Socket1
+    suspend fun open(url: HttpUrl, apiKey: String?, onText: (String) -> Unit, onClosed: (LinkError) -> Unit): LiveSocket
 
     /** A single HTTP POST with short timeouts, for the emergency stop when no websocket is up. Returns true on 2xx. */
     suspend fun post(url: HttpUrl, apiKey: String?): Boolean
@@ -121,11 +120,11 @@ class OkHttpConnector(client: OkHttpClient = Http.client()) : Connector {
     private val quick = client.newBuilder().connectTimeout(2_500, TimeUnit.MILLISECONDS).readTimeout(3, TimeUnit.SECONDS)
         .callTimeout(5, TimeUnit.SECONDS).build()
 
-    override suspend fun open(endpoint: Endpoint, apiKey: String?, onText: (String) -> Unit, onClosed: (LinkError) -> Unit): Socket1 =
+    override suspend fun open(url: HttpUrl, apiKey: String?, onText: (String) -> Unit, onClosed: (LinkError) -> Unit): LiveSocket =
         suspendCancellableCoroutine { cont ->
             val listener = Listener(cont, onText, onClosed)
             val ws = try {
-                sockets.newWebSocket(Http.request(endpoint.websocket(), apiKey).build(), listener)
+                sockets.newWebSocket(Http.request(url, apiKey).build(), listener)
             } catch (e: Exception) {
                 cont.resumeWithException(ConnectRejected(LinkError.of(e), e.message.orEmpty()))
                 return@suspendCancellableCoroutine
@@ -134,7 +133,7 @@ class OkHttpConnector(client: OkHttpClient = Http.client()) : Connector {
         }
 
     private class Listener(
-        private val cont: CancellableContinuation<Socket1>,
+        private val cont: CancellableContinuation<LiveSocket>,
         private val onText: (String) -> Unit,
         private val onClosed: (LinkError) -> Unit,
     ) : WebSocketListener() {
@@ -143,7 +142,7 @@ class OkHttpConnector(client: OkHttpClient = Http.client()) : Connector {
 
         override fun onOpen(webSocket: WebSocket, response: Response) {
             opened.set(true)
-            val s = object : Socket1 {
+            val s = object : LiveSocket {
                 override fun send(text: String) = !ended.get() && webSocket.send(text)
                 override fun close() { if (!webSocket.close(1000, null)) webSocket.cancel() }
                 override fun abort() = webSocket.cancel()

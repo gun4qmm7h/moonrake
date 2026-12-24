@@ -14,6 +14,12 @@ data class Endpoint(val host: String, val port: Int = DEFAULT_PORT, val tls: Boo
     /** OkHttp takes http(s) URLs for websockets and performs the upgrade itself. */
     fun websocket(): HttpUrl = http().newBuilder().addPathSegment("websocket").build()
 
+    /**
+     * Moonraker's pass-through to Klipper's own API. Unlike the main websocket it carries nothing but the requested
+     * updates, while the main one also gets process statistics every second.
+     */
+    fun bridge(): HttpUrl = http().newBuilder().addPathSegment("klippysocket").build()
+
     /** Host and port the way a person would type them. */
     val label: String
         get() {
