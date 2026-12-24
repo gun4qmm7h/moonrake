@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import app.moonrake.core.console.ConsoleLine
 import app.moonrake.ui.parts.PillButton
 import app.moonrake.ui.parts.Spinner
+import app.moonrake.ui.parts.lasting
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
@@ -119,7 +120,7 @@ private fun Line(line: ConsoleLine, busy: Boolean) = Row(
     horizontalArrangement = Arrangement.spacedBy(MARK_GAP),
 ) {
     when {
-        busy -> Mark(null, "Running")
+        lasting(busy) -> Mark(null, "Running")
         line.kind == ConsoleLine.Kind.Sent -> Mark(Glyphs.Next, "Sent")
         line.kind == ConsoleLine.Kind.Error -> Mark(Glyphs.Warning, "Error", Ink.Red)
         else -> Mark(null, null)

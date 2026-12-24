@@ -31,6 +31,7 @@ import app.moonrake.ui.parts.Live
 import app.moonrake.ui.parts.Notice
 import app.moonrake.ui.parts.Screen
 import app.moonrake.ui.parts.Spinner
+import app.moonrake.ui.parts.lasting
 import app.moonrake.ui.theme.Glyphs
 
 /** Klipper macros with favorites, search and parameters. Owner: library. */
@@ -65,7 +66,7 @@ private fun ColumnScope.MacroList(ui: Ui, macros: List<Macro>, onOpen: (Macro) -
     val (liked, others) = remember(found, settings.favorites) { found.partition { it.isIn(settings.favorites) } }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
         fun LazyListScope.rows(list: List<Macro>) = items(list, { it.name }, { "macro" }) { m ->
-            val running = running(m) in pending
+            val running = lasting(running(m) in pending)
             ListRow(m.name, detail = if (running) "Running" else m.description, onClick = { focus.clearFocus(); onOpen(m) }, trailing = if (running) ({ Spinner(Modifier.padding(end = 3.dp)) }) else null)
         }
         // No macro name has a slash in it.
