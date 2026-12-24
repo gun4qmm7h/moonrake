@@ -141,6 +141,9 @@ class FileBrowserTest {
         printer.folders += "missing"
         b.again()
         assertNull(b.wait("the folder") { it.loaded }.error)
+        printer.folders -= "missing"
+        mock.broadcast("notify_filelist_changed", JsonArray(emptyList()))
+        assertFalse("no old contents once it is deleted", b.wait("the error again") { it.error != null }.loaded)
     }
 
     @Test fun `after a lost connection the list is read again`() = Rig().run {

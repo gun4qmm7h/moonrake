@@ -1,6 +1,7 @@
 package app.moonrake.core.session
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -9,6 +10,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -29,13 +31,16 @@ class Refresher(private val session: PrinterSession, scope: CoroutineScope, outd
 
     /**
      * Runs until it is cancelled. Calls [read] for whatever [wanted] names, as long as there is a connection. [read]
-     * returns true when it worked. A burst of changes leads to a few reads, not to one for each.
+     * returns true when it worked. A burst of changes leads to a few reads, not to one for each. Works in the background,
+     * so a screen can call it from the main thread.
      */
-    suspend fun <K : Any> keep(wanted: Flow<K>, read: suspend (K) -> Boolean) = wanted.distinctUntilChanged().collectLatest { k ->
-        stamp.collect { s ->
-            if (readAt[k] == s || !session.state.value.online) return@collect
-            if (read(k)) readAt[k] = s
-            delay(PAUSE_MS)
+    suspend fun <K : Any> keep(wanted: Flow<K>, read: suspend (K) -> Boolean) = withContext(Dispatchers.Default) {
+        wanted.distinctUntilChanged().collectLatest { k ->
+            stamp.collect { s ->
+                if (readAt[k] == s || !session.state.value.online) return@collect
+                if (read(k)) readAt[k] = s
+                delay(PAUSE_MS)
+            }
         }
     }
 

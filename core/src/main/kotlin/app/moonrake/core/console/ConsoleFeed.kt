@@ -34,17 +34,29 @@ class ConsoleFeed(private val session: PrinterSession, scope: CoroutineScope) {
     private val refresher = Refresher(session, scope)
 
     init {
-        // Only this coroutine touches the log.
         scope.launch {
             session.events.collect { e ->
                 when (e) {
-                    is SessionEvent.Console -> log.add(e.text, e.sent)
-                    is SessionEvent.ConsoleStore -> log.load(e.store)
-                    else -> return@collect
+                    is SessionEvent.Console -> change { log.add(e.text, e.sent) }
+                    is SessionEvent.ConsoleStore -> change({ it.copy(loaded = true, error = null) }) { log.load(e.store) }
+                    else -> Unit
                 }
-                _state.update { ConsoleState(log.snapshot, log.recent, it.loaded || e is SessionEvent.ConsoleStore, if (e is SessionEvent.ConsoleStore) null else it.error) }
             }
         }
+    }
+
+    private fun change(status: (ConsoleState) -> ConsoleState = { it }, edit: () -> Unit) = synchronized(log) {
+        edit()
+        _state.update { status(it).copy(lines = log.snapshot, recent = log.recent) }
+    }
+
+    /** Adds an error of this app's own, for example that a command could not be sent. */
+    fun note(text: String) = change { log.add("!! $text") }
+
+    /** Another printer has been set up. */
+    fun forget() {
+        change({ ConsoleState() }) { log.clear() }
+        refresher.again()
     }
 
     suspend fun follow() = refresher.keep(flowOf(Unit)) {

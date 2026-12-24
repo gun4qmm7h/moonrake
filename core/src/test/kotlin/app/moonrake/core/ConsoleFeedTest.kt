@@ -79,6 +79,17 @@ class ConsoleFeedTest {
         feed.wait("the temperatures") { st -> st.texts().count { it.startsWith("B:") } == 3 }
     }
 
+    @Test fun `the app can add an error of its own, and another printer starts empty`() = Rig().run {
+        val feed = ConsoleFeed(session, scope)
+        live()
+        session.echo("G28")
+        feed.wait("the command") { it.lines.isNotEmpty() }
+        feed.note("Nothing was sent.")
+        assertEquals(ConsoleLine(2, "Nothing was sent.", ConsoleLine.Kind.Error, null), feed.state.value.lines.last())
+        feed.forget()
+        assertEquals(ConsoleState(), feed.state.value)
+    }
+
     @Test fun `a long print does not fill the memory`() = Rig().run {
         val feed = ConsoleFeed(session, scope)
         live()

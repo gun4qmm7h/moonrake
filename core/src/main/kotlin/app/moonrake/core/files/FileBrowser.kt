@@ -89,7 +89,11 @@ class FileBrowser(private val session: PrinterSession, scope: CoroutineScope) {
         }
         true
     } catch (e: RpcException) {
-        known.update { if (it.view == view) it.copy(error = e.message) else it }
+        known.update { k ->
+            // A folder that Moonraker refuses to list is gone. Without an answer, what was read before may still be right.
+            val left = if (e is RpcException.Refused && view.folder != null) k.copy(listings = k.listings - view.folder) else k
+            if (k.view == view) left.copy(error = e.message) else left
+        }
         false
     }
 
