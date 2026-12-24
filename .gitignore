@@ -1,7 +1,6 @@
 # Build output
 /.gradle/
-/build/
-/app/build/
+build/
 /.kotlin/
 /captures/
 *.apk
