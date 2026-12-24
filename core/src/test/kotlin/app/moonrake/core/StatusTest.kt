@@ -140,4 +140,13 @@ class StatusTest {
         assertEquals(Point(73.0, 38.5), info.screws!!.screws[0].nozzle)
         assertEquals("CW-M3", info.screws.thread)
     }
+
+    @Test fun `only an unsaved mesh counts as unsaved`() {
+        val mesh = """"bed_mesh":{"profile_name":"default","probed_matrix":[[1,2],[3,4]]}"""
+        fun unsaved(config: String) = StatusTree().reset(json("""{$mesh,"configfile":{$config}}""")).meshUnsaved
+        assertTrue(unsaved(""""save_config_pending":true,"save_config_pending_items":{"bed_mesh default":{"version":"1"}}"""))
+        assertFalse(unsaved(""""save_config_pending":true,"save_config_pending_items":{"extruder":{"control":"pid"},"bed_mesh other":{}}"""))
+        assertFalse(unsaved(""""save_config_pending":false,"save_config_pending_items":{}"""))
+        assertTrue("an older Klipper that does not list them", unsaved(""""save_config_pending":true"""))
+    }
 }

@@ -357,7 +357,7 @@ class PrinterSession(
         add("motion_report", fields("live_position"))
         add("fan", fields("speed"))
         add("idle_timeout", fields("state"))
-        add("configfile", fields("save_config_pending"))
+        add("configfile", fields("save_config_pending", "save_config_pending_items"))
         for (o in objects) when {
             o == "heater_bed" || EXTRUDER.matches(o) -> add(o, fields("temperature", "target", "power", "can_extrude"))
             isFilamentSensor(o) -> add(o, fields("filament_detected", "enabled"))

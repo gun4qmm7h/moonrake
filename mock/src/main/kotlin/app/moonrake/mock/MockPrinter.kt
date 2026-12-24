@@ -134,6 +134,9 @@ class MockPrinter(
     /** What is in the config file. The rest is lost with a restart. */
     private var savedProfiles: Map<String, List<List<Double>>> = emptyMap()
     var saveConfigPending = false
+
+    /** The sections of the config that are waiting while [saveConfigPending] is set. */
+    var pendingSections = listOf("bed_mesh default")
     private val random = Random(7)
 
     // Print
@@ -603,7 +606,10 @@ class MockPrinter(
         )
         if (hasScrews && !hideScrewStatus) t["screws_tilt_adjust"] = mapOf("error" to false, "max_deviation" to null, "results" to screwResults)
         t["filament_switch_sensor runout"] = mapOf("filament_detected" to filamentDetected, "enabled" to filamentSensorOn)
-        t["configfile"] = mapOf("settings" to MockData.settings(if (hasScrews) screws else emptyList(), screwThread), "save_config_pending" to saveConfigPending)
+        t["configfile"] = mapOf(
+            "settings" to MockData.settings(if (hasScrews) screws else emptyList(), screwThread), "save_config_pending" to saveConfigPending,
+            "save_config_pending_items" to if (saveConfigPending) pendingSections.associateWith { mapOf("version" to "1") } else emptyMap(),
+        )
         t.mapValues { (_, f) -> f.mapValues { js(it.value) } }
     }
 
