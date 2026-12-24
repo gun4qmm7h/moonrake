@@ -1,5 +1,6 @@
 package app.moonrake
 
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -13,6 +14,9 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import app.moonrake.ui.Ui
@@ -54,6 +58,23 @@ abstract class LibraryTest : UiTest() {
         }
         compose.waitForIdle()
     }
+
+    /** Opens the on-screen keyboard as far as the layout is concerned: Android reports how much of the screen it covers. */
+    fun keyboard(height: Int) {
+        val density = activity.resources.displayMetrics.density
+        val open = Insets.of(0, 0, 0, (height * density).toInt())
+        val bar = Insets.of(0, 0, 0, (24 * density).toInt())
+        compose.runOnUiThread {
+            val content = (activity.findViewById<ViewGroup>(android.R.id.content)).getChildAt(0)
+            val insets = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), open).setVisible(WindowInsetsCompat.Type.ime(), height > 0)
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), bar).setVisible(WindowInsetsCompat.Type.navigationBars(), true).build()
+            ViewCompat.dispatchApplyWindowInsets(content, insets)
+        }
+        compose.waitForIdle()
+    }
+
+    /** Lets real time pass, to be sure that something does not happen. */
+    fun rest(ms: Long = 300) { Thread.sleep(ms); compose.waitForIdle() }
 
     /** The button that starts a print in the confirmation. */
     val start: String get() = Asks.startPrint(Ui(graph.model, nav), "x.gcode").yes
