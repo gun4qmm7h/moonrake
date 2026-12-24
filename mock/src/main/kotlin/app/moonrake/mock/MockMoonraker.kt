@@ -291,6 +291,14 @@ class MockMoonraker(
         }
     }
 
+    /** Another client, such as Mainsail, sends a line. Returns once Klipper is through with it. */
+    fun sendElsewhere(line: String) {
+        synchronized(log) { log.addLast(entry(line, "command")); trim() }
+        val done = java.util.concurrent.CountDownLatch(1)
+        printer.script(line) { done.countDown() }
+        done.await(10, TimeUnit.SECONDS)
+    }
+
     private fun entry(text: String, type: String) = mapOf("message" to text, "time" to System.currentTimeMillis() / 1000.0, "type" to type)
     private fun trim() { while (log.size > 1000) log.removeFirst() }
 

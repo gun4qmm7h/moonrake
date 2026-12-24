@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -84,7 +82,7 @@ private fun ColumnScope.Blank(log: ConsoleState, model: ConsoleModel) = when {
         PillButton("Try again", model::again, Modifier.fillMaxWidth(), icon = Glyphs.Refresh)
     }
     !log.loaded -> Loading("Reading the console")
-    else -> Notice("Nothing here yet", "What the printer says shows up here, along with the commands it is sent.", Glyphs.Console)
+    else -> Notice("Nothing here yet", "Commands and the printer's answers show up here.", Glyphs.Console)
 }
 
 /** One line above the field while commands cannot reach Klipper, or only some of them can. */
@@ -100,10 +98,10 @@ private fun Situation(ui: Ui, state: SessionState) {
         else -> "This takes a few seconds."
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(MARK_GAP), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (words.calm) Glyphs.Info else Glyphs.Warning, null, Modifier.size(20.dp), tint = if (words.calm) Ink.Dim else Ink.Amber)
+        if (words.calm) Mark(Glyphs.Info, null) else Mark(Glyphs.Warning, null, Ink.Amber)
         Column(Modifier.weight(1f)) {
             Text(words.title, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.Body)
             Text(detail, style = Type.Small)

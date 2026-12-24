@@ -48,12 +48,18 @@ fun WhileShown(block: suspend () -> Unit) {
 fun Spinner(modifier: Modifier = Modifier, size: Dp = 18.dp) =
     CircularProgressIndicator(modifier.size(size), color = Ink.Dim, strokeWidth = 1.5.dp, trackColor = Color.Transparent, strokeCap = StrokeCap.Round)
 
+/** True once [busy] has lasted for a moment. Most answers come at once, and a spinner for those would only flicker. */
+@Composable
+fun lasting(busy: Boolean): Boolean {
+    var long by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) { if (busy) delay(400); long = busy }
+    return busy && long
+}
+
 /** In place of a list that is not here yet. Stays blank for a moment, because most answers come at once. */
 @Composable
 fun ColumnScope.Loading(text: String) {
-    var slow by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { delay(400); slow = true }
-    if (slow) Column(
+    if (lasting(true)) Column(
         Modifier.align(Alignment.CenterHorizontally).padding(top = 72.dp).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {

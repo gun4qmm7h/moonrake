@@ -84,6 +84,8 @@ object Commands {
 
     fun isEmergencyStop(line: String): Boolean = word(line) == "M112"
 
+    fun restarts(line: String): Boolean = word(line) in RESTARTS
+
     /** True for a command [word] that is known to move the printer. Macros can hide more, see [app.moonrake.core.macros.Macro.effects]. */
     fun moves(word: String): Boolean = word in MOVES
 
