@@ -207,6 +207,15 @@ class ControlsTest {
         refused(controls.console("G28\nG1 X1"), "One command at a time")
     }
 
+    @Test fun `a typed restart brings Klipper back after a shutdown and counts as done`() = Rig().run {
+        live()
+        printer.shutdown("Lost communication with MCU 'mcu'")
+        until("the shutdown") { it.klippy == KlippyState.Shutdown }
+        refused(controls.console("G28"), "Lost communication")
+        assertEquals(Outcome.Done, controls.console("FIRMWARE_RESTART"))
+        live()
+    }
+
     @Test fun `M112 in the console stops the printer without waiting in line`() = Rig(pace = 1.0).run {
         live()
         coroutineScope {

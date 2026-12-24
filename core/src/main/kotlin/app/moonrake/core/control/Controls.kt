@@ -166,7 +166,7 @@ class Controls(
         if (!s.online) return Outcome.NotSent("Not connected. Nothing was sent.")
         noteOwn(line)
         session.echo(line)
-        return session.gcode(line)
+        return session.gcode(line).let { if (Commands.restarts(line)) restarting(it) else it }
     }
 
     private fun noteOwn(line: String) {
@@ -205,6 +205,7 @@ class Controls(
         else -> session.control("machine.services.restart", buildJsonObject { put("service", "klipper") })
     }
 
+    /** Klipper goes away before it can answer. */
     private fun restarting(o: Outcome): Outcome =
         if (o is Outcome.Refused && o.message.contains("disconnected", ignoreCase = true)) Outcome.Done else o
 }
