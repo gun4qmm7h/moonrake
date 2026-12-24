@@ -90,6 +90,21 @@ class RulesTest {
         assertTrue(Commands.isEmergencyStop("M112"))
         assertFalse(Commands.isEmergencyStop("M1120"))
     }
+
+    @Test fun `a stop is recognized however it is written`() {
+        for (l in listOf("M112", "m112", " M112 ;now", "M112;now", "M112*33", "N5 M112", "N5M112", "n12m112*7", "M112 P1")) assertTrue(l, Commands.isEmergencyStop(l))
+        for (l in listOf("M1120", "M117 M112", "; M112", "_M112", "M11", "")) assertFalse(l, Commands.isEmergencyStop(l))
+    }
+
+    @Test fun `the command word is read the way Klipper reads it`() {
+        val words = mapOf(
+            "g1x10y5" to "G1", "N10 G28 X" to "G28", "load_filament TEMP=200" to "LOAD_FILAMENT", "NEXT_THING" to "NEXT_THING", "RESTART;x" to "RESTART",
+            "PARK_2 X=1" to "PARK_2", "G38.2 Z1" to "G38.2", "T0" to "T0", ";only a comment" to "",
+        )
+        for ((line, word) in words) assertEquals(line, word, Commands.word(line))
+        assertEquals(Caution.Restarts, Commands.caution("RESTART;x", PrintState.Printing))
+        assertEquals(Caution.Moves, Commands.caution("G28;home", PrintState.Standby))
+    }
 }
 
 class MotionLockTest {
