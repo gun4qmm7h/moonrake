@@ -104,6 +104,8 @@ class MonitorTest : AppTest() {
         watching()
         mock.down()
         until("it says so quietly") { text(Notifier.ID_PROGRESS) == "Printer out of reach, still trying" }
+        control!!.startCommand(0, 2)
+        assertEquals("opening the app does not hide that", "Printer out of reach, still trying", text(Notifier.ID_PROGRESS))
         rest(600)
         assertNull("no alert", notice(Notifier.ID_OUTCOME))
         assertFalse(m.gone)
@@ -148,6 +150,21 @@ class MonitorTest : AppTest() {
         until("the progress says so too") { text(Notifier.ID_PROGRESS) == "Paused at 50%" }
         printer.state = "printing"
         until("the note goes away once the print goes on") { notice(Notifier.ID_ATTENTION) == null }
+    }
+
+    @Config(application = CalmApp::class)
+    @Test fun `opening the app again refreshes the progress at once`() {
+        printer.printing("bracket_v4.gcode", 0.5)
+        monitor()
+        watching()
+        until("the progress shows") { text(Notifier.ID_PROGRESS)?.startsWith("50%") == true }
+        until("it rests") { !ShadowPowerManager.getLatestWakeLock().isHeld }
+        printer.progress = 0.6
+        rest(400)
+        assertTrue("nothing has happened that is worth waking up for", text(Notifier.ID_PROGRESS)!!.startsWith("50%"))
+        control!!.startCommand(0, 2)
+        assertTrue("what is known stays until then", text(Notifier.ID_PROGRESS)!!.startsWith("50%"))
+        until("it has looked again") { text(Notifier.ID_PROGRESS)!!.startsWith("60%") }
     }
 
     @Test fun `running out of filament is reported`() {

@@ -1,6 +1,7 @@
 package app.moonrake.alerts
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -63,6 +64,9 @@ class PrintMonitor : Service() {
     private var again = false
     private var lastStart = 0
 
+    /** What the silent notification says at the moment. */
+    @Volatile private var shown: Notification? = null
+
     /** Reasons to look at the printer now. */
     private val rings = Channel<Unit>(Channel.CONFLATED)
 
@@ -90,7 +94,7 @@ class PrintMonitor : Service() {
         lastStart = startId
         val center = graph.alerts
         try {
-            val n = center.notifier.progress(null, center.waiting.job?.file, false)
+            val n = shown ?: center.notifier.progress(null, center.waiting.job?.file, false)
             ServiceCompat.startForeground(this, Notifier.ID_PROGRESS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } catch (_: Exception) {
             // Android refuses this in some situations, for example when it brings a killed service back in the background.
@@ -100,6 +104,7 @@ class PrintMonitor : Service() {
         }
         if (work?.isActive == true) {
             again = true
+            ring()
         } else {
             work = scope.launch {
                 do {
@@ -121,6 +126,11 @@ class PrintMonitor : Service() {
         try { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(network) } catch (_: RuntimeException) { }
         synchronized(wake) { if (wake.isHeld) wake.release() }
         super.onDestroy()
+    }
+
+    private fun show(n: Notification) {
+        shown = n
+        graph.alerts.notifier.showProgress(n)
     }
 
     /** Something changed at the printer. Keeps the phone awake just long enough to read it. */
@@ -145,6 +155,7 @@ class PrintMonitor : Service() {
         val follower = center.follower() ?: return@coroutineScope
         val line = Line(target)
         val keeper = launch { line.keep() }
+        shown = null
         var last: Look? = null
         var contact = SystemClock.elapsedRealtime()
         var misses = 0
@@ -157,7 +168,7 @@ class PrintMonitor : Service() {
                 misses = 0
                 last = look
                 if (look.watching == null) break
-                center.notifier.showProgress(center.notifier.progress(look, null, false))
+                show(center.notifier.progress(look, null, false))
             } else {
                 misses++
                 if (job == null && misses >= 4) break // Never saw the print, so there is nothing to follow.
@@ -166,7 +177,7 @@ class PrintMonitor : Service() {
                     CheckJob.follow(this@PrintMonitor)
                     break
                 }
-                if (misses > 1) center.notifier.showProgress(center.notifier.progress(last, job?.file, true))
+                if (misses > 1) show(center.notifier.progress(last, job?.file, true))
             }
             // The alarm covers deep sleep, in which the wait below stands still.
             alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + pace.heartbeatMs, heartbeat)
