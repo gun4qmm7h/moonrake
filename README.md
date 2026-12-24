@@ -19,6 +19,8 @@ such as Tailscale. No Google services, no account, no tracking: the app contacts
   again after a minute without a tap, or when you leave the screen.
 - **Level the bed**: which knob to turn, which way and how far, then measure again until it is level enough.
 - **Bed mesh**: a height map, and whether knobs can fix what it shows or only the mesh can.
+- **G-code**: the path of a file in 3D, layer by layer. During a print it follows the nozzle. Turn it with one finger, move and
+  zoom with two, double tap to start over. Any file can be previewed from the file list.
 - **Files, macros, console, history**: search, sort, previews, start, delete, macro parameters and favorites.
 - **Alerts** when a print finishes, pauses, runs out of filament, fails or is cancelled, or when Klipper stops.
 
@@ -55,7 +57,7 @@ result and turns it into plain instructions.
 Moonrake needs Android 12 or later.
 
 ```
-adb install moonrake-1.0.1.apk
+adb install moonrake-1.1.0.apk
 ```
 
 On the first start, enter the printer's address, for example `192.168.1.20` or `printer.local`. For Tailscale, use the
@@ -107,6 +109,8 @@ address filled in on the first start, add `moonrake.address=192.168.1.20` to `lo
 - Moonraker speaks plain HTTP, so the app does too. An API key can therefore be read by others on the same network. Through
   Tailscale the connection is encrypted. On the phone the key is stored encrypted and left out of backups.
 - One printer at a time. English only.
+- The G-code view loads the whole file from the printer and keeps the last three in the phone's cache. It asks first above 50 MB and
+  on a metered connection, and refuses more than 300 MB. Very long files are simplified, and the screen says so.
 - Filament alerts need a sensor that Klipper reads correctly.
 - While Klipper heats up at the start of a print, it accepts no other command. Pause and cancel then take effect once it is
   hot. The emergency stop works at once.

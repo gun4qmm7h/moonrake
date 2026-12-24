@@ -97,8 +97,9 @@ internal class Painter(private val gl: Gl) {
             gl.useProgram(nozzle.id)
             gl.uniformMatrix4(nozzle["uView"], view)
             gl.uniform3f(nozzle["uAt"], at.x.toFloat(), at.y.toFloat(), at.z.toFloat())
-            // As large as a real one, but never too small to be seen
-            gl.uniform1f(nozzle["uSize"], max(1.0, f.view.scale(width, height) * min(width, height) * 0.075 / NOZZLE_HEIGHT).toFloat())
+            // As large as a real one, but never too small to be seen, and close up not so large that it hides the print
+            val screen = f.view.scale(width, height) * min(width, height) / NOZZLE_HEIGHT
+            gl.uniform1f(nozzle["uSize"], 1.0.coerceIn(screen * 0.075, screen * 0.2).toFloat())
             light(nozzle, f.view, 0.5)
             color(nozzle["uColor"], f.paint.nozzle)
             gl.drawArrays(Gl.TRIANGLES, 0, shapeSize)

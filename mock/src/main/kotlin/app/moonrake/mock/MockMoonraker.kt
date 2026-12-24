@@ -332,7 +332,7 @@ class MockMoonraker(
         if (path == "/klippysocket") {
             return if (printer.klippy == "disconnected") body(503, "Klippy Unix Connection Not Available") else MockResponse.Builder().webSocketUpgrade(Listener(true)).build()
         }
-        if (path.startsWith("/server/files/gcodes/") && r.method == "GET") return thumbnail(r.url.pathSegments.drop(3).joinToString("/"))
+        if (path.startsWith("/server/files/gcodes/") && r.method == "GET") return file(r.url.pathSegments.drop(3).joinToString("/"))
         val method = path.trim('/').split('/').let { if (it.size > 2) it[0] + "." + it[1] + "." + it.drop(2).joinToString("_") else it.joinToString(".") }
         val params = if (method == "printer.objects.query") {
             JsonObject(mapOf("objects" to JsonObject(r.url.queryParameterNames.associateWith { n -> r.url.queryParameter(n)?.takeIf { it.isNotEmpty() }?.let { js(it.split(',')) } ?: JsonNull })))
@@ -350,6 +350,9 @@ class MockMoonraker(
     }
 
     private fun body(code: Int, text: String) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(text).build()
+
+    private fun file(path: String): MockResponse =
+        printer.bytes(path)?.let { MockResponse.Builder().body(Buffer().write(it)).build() } ?: thumbnail(path)
 
     private fun thumbnail(path: String): MockResponse {
         val name = path.substringAfterLast('/').replace(Regex("-[0-9]+x[0-9]+\\.png$"), "")

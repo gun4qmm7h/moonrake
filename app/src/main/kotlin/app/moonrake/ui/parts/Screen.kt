@@ -1,6 +1,8 @@
 package app.moonrake.ui.parts
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import app.moonrake.ui.Ui
+import app.moonrake.ui.console.unreadErrors
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
@@ -78,7 +83,11 @@ private fun Header(ui: Ui, title: String, page: Boolean, actions: @Composable Ro
     Text(title, Modifier.weight(1f).semantics { heading() }, style = Type.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Row(Modifier.offset(x = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         actions()
-        if (!page) IconTap(Glyphs.More, "More", { ui.more = true })
+        if (!page) Box {
+            val news = unreadErrors(ui)
+            IconTap(Glyphs.More, if (news) "More, new errors in the console" else "More", { ui.more = true })
+            if (news) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(8.dp).background(Ink.Red, CircleShape))
+        }
         IconTap(Glyphs.Stop, "Emergency stop", { ui.ask(Asks.stop(ui)) }, tint = Ink.Red, size = 26.dp)
     }
 }

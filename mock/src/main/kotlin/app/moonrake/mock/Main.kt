@@ -19,6 +19,7 @@ fun main(args: Array<String>) {
     MockMoonraker.HOST = address
     val printer = MockPrinter(pace = value("--pace")?.toDoubleOrNull() ?: 1.0)
     printer.tilt(0.0, -0.24, 0.12, 0.31)
+    printer.give("bracket_v4.gcode", Slicer().slice(Slicer.bracket()))
     if ("--printing" in args) printer.printing("bracket_v4.gcode", 0.45)
     val mock = MockMoonraker(printer, lan)
     if ("--camera" in args) mock.camera = MockCamera.Working

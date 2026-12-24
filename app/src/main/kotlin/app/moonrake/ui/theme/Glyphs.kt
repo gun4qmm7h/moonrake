@@ -22,10 +22,11 @@ object Glyphs {
     private fun circle(x: Double, y: Double, r: Double) = "M$x ${y - r}a$r $r 0 1 0 0 ${2 * r}a$r $r 0 1 0 0 ${-2 * r}"
 
     // From the approved design.
-    val MoonRake by glyph("M3.5 4.5a8.5 8.5 0 0 0 17 0 8.5 4.5 0 0 1-17 0zM7 11.7V17M12 13v7M17 11.7V17")
+    val MoonRake by glyph("M7.25 2.75h9.5v4.25l-2.75 3.25H10L7.25 7zM12.5 13a3.25 3.25 0 0 0 3.75 3.75 4.125 4.125 0 1 1-3.75-3.75z")
     val Print by glyph(circle(12.0, 12.0, 9.0) + "M12 7v5l3 2")
     val Move by glyph("M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3")
     val File by glyph("M6 3h8l5 5v13H6zM14 3v5h5")
+    val Gcode by glyph("M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9")
     val Macro by glyph("M13 3 5 14h6l-1 7 8-11h-6z")
     val Console by glyph("M4 6l6 6-6 6M13 18h7")
     val Stop by glyph("M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 8v5M12 16v.1")

@@ -38,7 +38,7 @@ class FoundationTest : UiTest() {
         for (p in Page.entries) { compose.runOnIdle { nav.open(p) }; compose.waitForIdle() }
         repeat(Page.entries.size) { assertTrue(nav.canGoBack); compose.runOnIdle { nav.back() } }
         assertEquals(null, nav.page)
-        assertEquals(Tab.Console, nav.tab)
+        assertEquals(Tab.Gcode, nav.tab)
         compose.runOnIdle { nav.back() }
         assertEquals(Tab.Print, nav.tab)
         nothingSent()

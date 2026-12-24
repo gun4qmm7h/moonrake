@@ -47,7 +47,9 @@ import app.moonrake.ui.bed.LevelScreen
 import app.moonrake.ui.bed.MeshScreen
 import app.moonrake.ui.camera.CameraScreen
 import app.moonrake.ui.console.ConsoleScreen
+import app.moonrake.ui.console.unreadErrors
 import app.moonrake.ui.files.FilesScreen
+import app.moonrake.ui.gcode.GcodeScreen
 import app.moonrake.ui.history.HistoryScreen
 import app.moonrake.ui.macros.MacrosScreen
 import app.moonrake.ui.move.MoveScreen
@@ -114,7 +116,7 @@ private fun TabContent(ui: Ui, tab: Tab) = when (tab) {
     Tab.Move -> MoveScreen(ui)
     Tab.Files -> FilesScreen(ui)
     Tab.Macros -> MacrosScreen(ui)
-    Tab.Console -> ConsoleScreen(ui)
+    Tab.Gcode -> GcodeScreen(ui)
 }
 
 @Composable
@@ -124,6 +126,7 @@ private fun PageContent(ui: Ui, page: Page) = when (page) {
     Page.Bed -> MeshScreen(ui)
     Page.Level -> LevelScreen(ui)
     Page.History -> HistoryScreen(ui)
+    Page.Console -> ConsoleScreen(ui)
     Page.Settings -> SettingsScreen(ui)
 }
 
@@ -161,6 +164,8 @@ private fun MoreSheet(ui: Ui) {
             }
             if (state.info?.hasScrews != false) ListRow("Level the bed", icon = Glyphs.Level, detail = "Which knobs to turn, and how far", onClick = { go(Page.Level) })
             if (state.info?.hasMesh != false) ListRow("Bed mesh", icon = Glyphs.Mesh, onClick = { go(Page.Bed) })
+            val news = unreadErrors(ui)
+            ListRow("Console", icon = if (news) Glyphs.Warning else Glyphs.Console, iconTint = if (news) Ink.Red else Ink.Dim, detail = if (news) "New errors" else null, onClick = { go(Page.Console) })
             ListRow("History", icon = Glyphs.History, onClick = { go(Page.History) })
             ListRow("Settings", icon = Glyphs.Settings, onClick = { go(Page.Settings) })
         }

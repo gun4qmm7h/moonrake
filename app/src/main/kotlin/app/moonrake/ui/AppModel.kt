@@ -14,6 +14,7 @@ import app.moonrake.data.Settings
 import app.moonrake.data.SettingsStore
 import app.moonrake.ui.console.ConsoleModel
 import app.moonrake.ui.files.FilesModel
+import app.moonrake.ui.gcode.GcodeModel
 import app.moonrake.ui.history.HistoryModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +48,7 @@ class AppModel(val graph: Graph) {
     val files = FilesModel(this)
     val console = ConsoleModel(this)
     val history = HistoryModel(this)
+    val gcode = GcodeModel(this)
 
     /** Measures a bed mesh. Lives here so that it goes on counting while another screen is open. */
     val mesh = MeshGuide(session, controls, scope, ::now)

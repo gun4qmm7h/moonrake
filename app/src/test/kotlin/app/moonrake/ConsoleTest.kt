@@ -18,7 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
 import app.moonrake.core.alerts.KlippyState
-import app.moonrake.ui.Tab
+import app.moonrake.ui.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,7 +39,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `what was said before is there, and new lines follow`() {
         says("// said before")
-        start(Tab.Console)
+        start(page = Page.Console)
         see("said before")
         says("// said now", "B:60.2 /60.0 T0:215.4 /215.0", "// and after")
         see("said now"); see("and after")
@@ -48,7 +48,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `a line is sent once and answered`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         top("Send").assertIsNotEnabled()
         type("Command", "m117 hello")
         tapTop("Send"); tapTop("Send")
@@ -62,7 +62,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `errors are marked and shown once`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("FOO")
         marked("Unknown command:\"FOO\"", "Error")
         printer.nextError = "Requested temperature (300.0) out of range (0.0:260.0)"
@@ -73,7 +73,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `a reason that Klipper does not give itself is added`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         printer.vanish()
         see("Klipper is not running"); see("It cannot take commands now.")
         enter("M117 hi")
@@ -85,7 +85,7 @@ class ConsoleTest : LibraryTest() {
     @Test fun `completion from the printer's own list, which sends nothing`() {
         session()
         val before = sent
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Must home axis first")
         type("Command", "set")
         see("Sets a heater temperature")
@@ -104,7 +104,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `earlier commands can be picked again`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("M117 first"); see("echo: first")
         enter("M118 second"); see("echo: second")
         press("Earlier commands")
@@ -121,7 +121,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `during a print it asks first`() {
         printer.printing("bracket_v4.gcode", 0.45)
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("M106 S0")
         see("Send it during the print?"); see("M106 S0 takes effect in the middle of the print")
         shoot("console_printing")
@@ -138,7 +138,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `M112 is the emergency stop, and a restart brings Klipper back`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         enter(" m112 ;now")
         see("Emergency stop?")
         nothingChanged()
@@ -161,7 +161,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `a restart during a print says what it costs`() {
         printer.printing("bracket_v4.gcode", 0.45)
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("RESTART;now")
         see("The running print is lost.")
         tapTop("Back")
@@ -169,7 +169,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `movement asks first, also when it hides in a macro`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("g28 x")
         see("Send g28 x?"); see("Keep your hands clear")
         tapTop("Back")
@@ -183,7 +183,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `a print that starts while the question is open is not overlooked`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("G28")
         see("Send G28?")
         printer.printing("bracket_v4.gcode", 0.1)
@@ -197,7 +197,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `it shows what the printer is still busy with`() {
         printer.pace = 4.0
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("G28"); tapTop("Send")
         marked("G28", "Running")
         marked("G28", "Sent")
@@ -205,20 +205,20 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `a refusal is not missed on another tab`() {
         printer.pace = 4.0
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("G28"); tapTop("Send")
         untilSent("G28")
         printer.nextError = "Extruder not hot enough" // For the line that waits until homing is done.
         enter("M117 x")
-        tap("Macros")
+        tap("Back")
         see("Extruder not hot enough")
-        tap("Console")
+        tap("More, new errors in the console"); tap("Console")
         marked("Extruder not hot enough", "Error")
     }
 
     @Test fun `without a connection the log stays readable and nothing is kept to be sent`() {
         says("// probe: at 117.000,117.000 bed will contact at z=0.012500", "!! Must home axis first: 10.000 10.000 5.000 [0.000]")
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Must home axis first")
         type("Command", "M117 later")
         mock.down()
@@ -239,7 +239,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `the connection is lost while a question is open`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Nothing here yet")
         enter("G28")
         see("Send G28?")
@@ -256,7 +256,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `the connection is lost before the answer`() {
         printer.pace = 0.2
-        start(Tab.Console)
+        start(page = Page.Console)
         enter("G28"); tapTop("Send")
         untilSent("G28")
         mock.down()
@@ -270,7 +270,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `new lines do not disturb reading back`() {
         says(*Array(80) { "// line $it." })
-        start(Tab.Console)
+        start(page = Page.Console)
         see("line 79.")
         says("// line 80.")
         see("line 80.")
@@ -284,7 +284,8 @@ class ConsoleTest : LibraryTest() {
         assertTrue("$before", before.size > 20)
         says("// line 81.", "// line 82.")
         see("2 new lines")
-        assertEquals(before, view())
+        // The list may also hold lines ready that are out of view.
+        assertEquals(before, view().filterKeys { it in before })
         shoot("console_reading_back")
         tap("2 new lines")
         see("line 82."); gone("Latest")
@@ -294,7 +295,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `sending goes to the end of the log`() {
         says(*Array(80) { "// line $it." })
-        start(Tab.Console)
+        start(page = Page.Console)
         see("line 79.")
         log.performScrollToIndex(60)
         see("Latest")
@@ -303,7 +304,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `only so much is kept`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Nothing here yet")
         says(*Array(700) { "// line $it." })
         see("line 699.")
@@ -311,7 +312,7 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `temperature reports can be shown`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         says("// something", "B:60.2 /60.0 T0:215.4 /215.0")
         see("something")
         tap("Console options")
@@ -323,23 +324,23 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `what has been typed survives a look at another tab`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         type("Command", "SET_HEATER_TEMPERATURE HEATER=")
-        tap("Files"); see("bracket_v4")
-        tap("Console")
+        tap("Back"); see("Choose a file")
+        tap("More"); tap("Console")
         assertEquals("SET_HEATER_TEMPERATURE HEATER=", typed)
         nothingSent()
     }
 
     @Test fun `nothing said yet, or no way to know`() {
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Nothing here yet")
         shoot("console_empty")
     }
 
     @Test fun `the store cannot be read`() {
         mock.missing = setOf("server.gcode_store")
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Could not read the console")
         shoot("console_error")
         says("// alive")
@@ -354,14 +355,14 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `the printer cannot be reached at all`() {
         mock.down()
-        start(Tab.Console, live = false)
+        start(page = Page.Console, live = false)
         see("Offline")
         assertFalse("no field", compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test fun `with the keyboard open there is room for the log`() {
         session()
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Must home axis first")
         type("Command", "bed")
         see("Perform Mesh Bed Leveling")
@@ -371,13 +372,13 @@ class ConsoleTest : LibraryTest() {
         assertTrue("a good part of the log is visible", log.getBoundsInRoot().let { it.bottom - it.top } > 150.dp)
         shoot("console_keyboard")
         keyboard(0)
-        see("Macros")
+        until("the field is at the bottom again") { entry.getBoundsInRoot().bottom > 800.dp }
     }
 
     @Test fun `on its side, with the keyboard open, the field stays in view`() {
         RuntimeEnvironment.setQualifiers("w914dp-h411dp-land-420dpi")
         session()
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Must home axis first")
         keyboard(200)
         type("Command", "set")
@@ -389,7 +390,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `an ordinary session`() {
         session()
-        start(Tab.Console)
+        start(page = Page.Console)
         see("Must home axis first")
         until("Klipper is known to be ready") { graph.session.state.value.klippy == KlippyState.Ready }
         shoot("console")
@@ -397,7 +398,7 @@ class ConsoleTest : LibraryTest() {
 
     @Test fun `large text`() {
         session()
-        start(Tab.Console, fontScale = 1.6f)
+        start(page = Page.Console, fontScale = 1.6f)
         type("Command", "load")
         see("Heat and feed filament")
         shoot("console_large_text")

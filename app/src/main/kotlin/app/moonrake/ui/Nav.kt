@@ -17,11 +17,11 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Move("Move", Glyphs.Move),
     Files("Files", Glyphs.File),
     Macros("Macros", Glyphs.Macro),
-    Console("Console", Glyphs.Console),
+    Gcode("G-code", Glyphs.Gcode),
 }
 
 /** Screens that open on top of a tab, with a back arrow and without the bottom bar. */
-enum class Page { Camera, Skip, Bed, Level, History, Settings }
+enum class Page { Camera, Skip, Bed, Level, History, Console, Settings }
 
 @Stable
 class Nav(tab: Tab = Tab.Print, pages: List<Page> = emptyList()) {
@@ -44,7 +44,8 @@ class Nav(tab: Tab = Tab.Print, pages: List<Page> = emptyList()) {
     companion object {
         val Saver = listSaver<Nav, String>(
             save = { n -> listOf(n.tab.name) + n.stack.map { it.name } },
-            restore = { l -> Nav(Tab.valueOf(l.first()), l.drop(1).map { Page.valueOf(it) }) },
+            // An older version may have saved a name that is gone, such as the Console tab.
+            restore = { l -> Nav(Tab.entries.find { it.name == l.first() } ?: Tab.Print, l.drop(1).mapNotNull { n -> Page.entries.find { it.name == n } }) },
         )
     }
 }

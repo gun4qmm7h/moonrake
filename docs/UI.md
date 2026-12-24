@@ -21,7 +21,7 @@ fun MoveScreen(ui: Ui) {
 **State.** `ui.state()`, `ui.settings()`, `ui.lock()`, `ui.level()`, `ui.pending()`. Limits and features come from `info`
 (`PrinterInfo`): hide what the printer does not have and never hard-code its limits. Show values from the printer only inside
 `Live`. Files, history and the console need `state.online` only. Data that should survive leaving the screen belongs in a
-model next to it (`FilesModel`, `ConsoleModel`, `HistoryModel`), created in `AppModel` and living as long as the app.
+model next to it (`FilesModel`, `ConsoleModel`, `HistoryModel`, `GcodeModel`), created in `AppModel` and living as long as the app.
 For reading: `ui.model.session.call("server.files.list", params)` in `ui.model.scope`; it throws `RpcException`.
 
 **Mistakes in the app** must not end it. Read answers inside `session.faults.reading("read the ...") { ... }`, which turns a failure
@@ -49,6 +49,10 @@ deleting, calibrating, saving the config, skipping an object and restarting. The
 
 **Going places.** `ui.nav.open(Page.Level)`, `ui.nav.show(Tab.Print)`, `ui.nav.back()`. For a panel, keep a local state and
 show `Sheet(title, onClose) { ... }`.
+
+**The G-code view** (`ui/gcode`). `GcodeModel` loads and reads a file, `Tracker` (in `core`) finds the nozzle on its path, `PathView`
+draws a `Scene` on a thread of its own with `Painter`. If OpenGL fails, `FlatView` takes over. `PainterTest` draws in 3D on this machine;
+in `UiTest` there is no graphics chip, so set `model.gcode.flat`. `printer.give(path, Slicer().slice(...))` puts real G-code on the mock.
 
 **Shared parts** (`ui/parts`)
 

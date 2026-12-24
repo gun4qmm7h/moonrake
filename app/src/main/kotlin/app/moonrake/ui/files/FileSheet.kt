@@ -56,7 +56,8 @@ fun FileSheet(ui: Ui, listed: FileMeta, onClose: () -> Unit) {
             if (problem != null) Text(problem, style = Type.Small)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillButton("Print", { startPrint(ui, file.path) }, Modifier.weight(1.6f), Pill.Primary, Glyphs.Play, enabled = problem == null, busy = "start" in pending)
-                PillButton("Delete", { ui.ask(delete(ui, file.path)) }, Modifier.weight(1f), enabled = !printing && state.online, busy = deleting(file.path) in pending)
+                PillButton("Preview", { ui.model.gcode.pick(file.path); ui.nav.show(Tab.Gcode) }, Modifier.weight(1.3f), enabled = state.online, inset = 8.dp)
+                PillButton("Delete", { ui.ask(delete(ui, file.path)) }, Modifier.weight(1.2f), enabled = !printing && state.online, busy = deleting(file.path) in pending, inset = 8.dp)
             }
         }
     }

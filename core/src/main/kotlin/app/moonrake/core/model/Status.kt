@@ -58,6 +58,8 @@ data class GcodeMove(
     val speedFactor: Double? = null,
     val extrudeFactor: Double? = null,
     val zOffset: Double? = null,
+    /** Where the file's zero is on the bed, usually 0, 0. */
+    val origin: Point = Point(0.0, 0.0),
     val gcodePosition: List<Double> = emptyList(),
 )
 
@@ -173,6 +175,7 @@ class StatusTree(private val faults: Faults = Faults.None) {
                 speedFactor = o.num("speed_factor"),
                 extrudeFactor = o.num("extrude_factor"),
                 zOffset = o.arr("homing_origin")?.getOrNull(2).num(),
+                origin = point(o["homing_origin"]) ?: Point(0.0, 0.0),
                 gcodePosition = o.arr("gcode_position")?.nums().orEmpty(),
             ),
         )

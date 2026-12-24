@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.util.Locale
 import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -163,6 +164,19 @@ class MockPrinter(
     var hasExclude = true
 
     val files = CopyOnWriteArrayList(MockData.files())
+    private val made = ConcurrentHashMap<String, MadeFile>()
+
+    /** Puts real G-code on the printer. A print of it follows the file. */
+    fun give(path: String, file: MadeFile) {
+        val old = files.firstOrNull { it.path == path }
+        val meta = old?.meta.orEmpty() + mapOf("size" to file.bytes.size, "gcode_start_byte" to 0, "gcode_end_byte" to file.bytes.size, "object_height" to file.height, "estimated_time" to file.seconds)
+        made[path] = file
+        files.removeIf { it.path == path }
+        files.add(0, MockFile(path, file.bytes.size.toLong(), old?.modified ?: 1_798_100_000.0, meta, old?.picture))
+    }
+
+    fun bytes(path: String): ByteArray? = made[path]?.bytes
+
     val folders = CopyOnWriteArrayList(listOf("brackets", "calibration"))
     val history = CopyOnWriteArrayList(MockData.history())
     private var nextJob = 60
@@ -213,6 +227,7 @@ class MockPrinter(
         } else {
             pos[0] = 117 + 30 * cos(printDuration * 0.7); pos[1] = 117 + 30 * sin(printDuration * 0.9)
         }
+        made[file]?.let { m -> m.nozzle(progress * m.seconds).let { (x, y, z) -> pos[0] = x; pos[1] = y; pos[2] = z } }
         if (progress >= 1.0) finish("complete", "completed")
     }
 
@@ -376,7 +391,7 @@ class MockPrinter(
         val meta = files.firstOrNull { it.path == path }?.meta
         state = "printing"; file = path; message = ""; progress = 0.0; printDuration = 0.0; totalDuration = 0.0; filamentUsed = 0.0; hot = false
         printSeconds = ((meta?.get("estimated_time") as? Number)?.toDouble() ?: 4_000.0) * 1.05
-        excluded = emptyList(); objects = MockData.objects(); currentObject = null
+        excluded = emptyList(); objects = made[path]?.objects ?: MockData.objects(); currentObject = null
         val job = MockJob("%06d".format(Locale.ROOT, nextJob++), path, "in_progress", System.currentTimeMillis() / 1000.0)
         history.add(0, job)
         onNotify("notify_history_changed", js(listOf(mapOf("action" to "added", "job" to jobJson(job)))))
@@ -586,7 +601,7 @@ class MockPrinter(
         val meta = files.firstOrNull { it.path == file }?.meta
         val start = (meta?.get("gcode_start_byte") as? Number)?.toLong() ?: 0
         val end = (meta?.get("gcode_end_byte") as? Number)?.toLong() ?: size
-        val at = if (state == "standby") 0 else (start + (end - start) * progress).toLong()
+        val at = if (state == "standby") 0 else made[file]?.let { it.read(progress * it.seconds).toLong() } ?: (start + (end - start) * progress).toLong()
         val t = LinkedHashMap<String, Map<String, Any?>>()
         t["webhooks"] = mapOf("state" to klippy, "state_message" to klippyMessage)
         t["print_stats"] = mapOf(

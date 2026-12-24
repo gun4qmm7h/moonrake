@@ -177,7 +177,7 @@ class FilesTest : LibraryTest() {
         see("bracket_v4")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(400)
         see("part_393")
-        compose.runOnIdle { nav.show(Tab.Console); nav.show(Tab.Files) }
+        compose.runOnIdle { nav.show(Tab.Macros); nav.show(Tab.Files) }
         see("part_393")
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(607)
         see("605 files")

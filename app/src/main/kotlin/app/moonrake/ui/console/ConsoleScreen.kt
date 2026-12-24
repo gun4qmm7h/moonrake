@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.moonrake.core.alerts.KlippyState
+import app.moonrake.core.console.ConsoleLine
 import app.moonrake.core.console.ConsoleState
 import app.moonrake.core.rpc.LinkError
 import app.moonrake.core.session.Link
@@ -46,6 +47,15 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
+/** The console holds errors that came in since it was last on screen. */
+@Composable
+fun unreadErrors(ui: Ui): Boolean {
+    val model = ui.model.console
+    val log = model.state.collectAsStateWithLifecycle()
+    val news by remember(model) { derivedStateOf { log.value.lines.any { it.kind == ConsoleLine.Kind.Error && it.id > model.seen } } }
+    return news
+}
+
 /** Live G-code console with command entry. */
 @Composable
 fun ConsoleScreen(ui: Ui) {
@@ -60,9 +70,9 @@ fun ConsoleScreen(ui: Ui) {
     var options by remember { mutableStateOf(false) }
 
     WhileShown(model::follow)
-    DisposableEffect(model) { model.onScreen = true; onDispose { model.onScreen = false } }
+    DisposableEffect(model) { model.onScreen = true; onDispose { model.onScreen = false; model.read() } }
 
-    Screen(ui, "Console", scroll = false, actions = { IconTap(Glyphs.Settings, "Console options", { options = true }) }) {
+    Screen(ui, "Console", page = true, scroll = false, actions = { IconTap(Glyphs.Settings, "Console options", { options = true }) }) {
         // Lines that are here already stay readable without the connection, unless the user has to do something about it.
         if (!online && (log.lines.isEmpty() || blockedByAndroid(ui, state.value) || (state.value.link as? Link.Waiting)?.error == LinkError.Unauthorized)) {
             LinkNotice(ui, state.value)

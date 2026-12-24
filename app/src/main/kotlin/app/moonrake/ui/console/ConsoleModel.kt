@@ -2,6 +2,7 @@ package app.moonrake.ui.console
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
@@ -30,6 +31,12 @@ class ConsoleModel(private val app: AppModel) {
     /** Lines that the printer has not answered yet, oldest first. */
     var running by mutableStateOf(emptyList<String>())
         private set
+
+    /** The last line that was there when the console was closed. */
+    var seen by mutableLongStateOf(0)
+        private set
+
+    fun read() { seen = newest }
 
     /** While the console is on screen, it shows by itself what went wrong. Otherwise the bar at the bottom does. */
     @Volatile var onScreen = false
