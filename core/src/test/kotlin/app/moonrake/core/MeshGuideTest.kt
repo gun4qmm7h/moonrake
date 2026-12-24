@@ -72,6 +72,18 @@ class MeshGuideTest {
         assertEquals(emptyList<String>(), printer.lines.toList())
     }
 
+    @Test fun `a print that starts while the printer homes is left alone`() = Rig(pace = 2.0).run {
+        live()
+        val guide = MeshGuide(session, controls, scope, now)
+        guide.measure()
+        eventually("homing") { "G28" in printer.lines }
+        printer.printing("bracket_v4.gcode", 0.0)
+        val f = guide.failure()
+        assertEquals("Cannot measure now", f.title)
+        assertEquals("not Klipper's words", null, f.detail)
+        assertEquals(listOf("G28"), printer.lines.toList())
+    }
+
     @Test fun `a connection lost on the way is not a failed measurement`() = Rig(pace = 10.0).run {
         live()
         val guide = MeshGuide(session, controls, scope, now)

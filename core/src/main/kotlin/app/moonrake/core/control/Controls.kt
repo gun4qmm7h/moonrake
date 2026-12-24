@@ -185,7 +185,11 @@ class Controls(
 
     suspend fun calibrateMesh(): Outcome {
         refuse(Act.MeshCalibrate)?.let { return it }
-        if (s.status?.toolhead?.allHomed != true) home().let { if (!it.ok) return it }
+        if (s.status?.toolhead?.allHomed != true) {
+            home().let { if (!it.ok) return it }
+            // Homing takes a while, and somebody else may have started a print in the meantime.
+            if (s.status?.print?.state?.active == true) return Outcome.Refused("Not while a print is running")
+        }
         return send { Gcode.MESH }
     }
 
