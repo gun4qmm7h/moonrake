@@ -1,5 +1,6 @@
 package app.moonrake.core.console
 
+import app.moonrake.core.control.Commands
 import app.moonrake.core.model.arr
 import app.moonrake.core.model.num
 import app.moonrake.core.model.str
@@ -19,8 +20,12 @@ class ConsoleLog(private val limit: Int = LIMIT) {
     private val commands = ArrayDeque<String>()
     private var next = 1L
 
-    /** Leaves out the temperatures that heating commands repeat every second. They would push out everything else. */
+    /**
+     * Leaves out the temperatures that heating commands repeat every second. They would push out everything else. An
+     * M105 still gets its answer.
+     */
     @Volatile var skipTemperatures = false
+    private var asked = false
 
     val snapshot: List<ConsoleLine> get() = lines.toList()
 
@@ -35,7 +40,11 @@ class ConsoleLog(private val limit: Int = LIMIT) {
             t.startsWith("!!") -> ConsoleLine.Kind.Error
             else -> ConsoleLine.Kind.Output
         }
-        if (skipTemperatures && kind == ConsoleLine.Kind.Output && isTemperature(t)) return
+        if (sent) asked = Commands.word(t) == "M105"
+        if (kind == ConsoleLine.Kind.Output && isTemperature(t)) {
+            if (skipTemperatures && !asked) return
+            asked = false
+        }
         val shown = if (sent) command(t) else clean(t)
         if (shown.isBlank()) return
         if (sent) remember(shown)
@@ -50,13 +59,33 @@ class ConsoleLog(private val limit: Int = LIMIT) {
         while (commands.size > RECENT) commands.removeLast()
     }
 
-    /** Replaces everything with the server's stored log, which already includes what other clients sent. */
+    /**
+     * Replaces everything with the server's stored log, which already includes what other clients sent. Lines that were
+     * here before keep their id, so somebody who is reading keeps their place.
+     */
     fun load(store: JsonElement) {
+        val old = lines.toList()
         lines.clear()
         commands.clear()
+        asked = false
         ((store as? JsonObject)?.arr("gcode_store") ?: return).forEach { e ->
             val o = e as? JsonObject ?: return@forEach
             add(o.str("message").orEmpty(), o.str("type") == "command", o.num("time"))
+        }
+        keepIds(old)
+    }
+
+    private fun keepIds(old: List<ConsoleLine>) {
+        if (old.isEmpty()) return
+        val new = lines.toList()
+        // Looks for the last old line. Many lines repeat, so a few before it have to match as well.
+        val end = new.indices.reversed().firstOrNull { e ->
+            (0..minOf(e, old.lastIndex, 5)).all { new[e - it].text == old[old.lastIndex - it].text && new[e - it].kind == old[old.lastIndex - it].kind }
+        } ?: return
+        for (i in 0..end) {
+            val was = old.lastIndex - (end - i)
+            // Lines from before the first old one count backwards.
+            lines[i] = new[i].copy(id = if (was >= 0) old[was].id else old[0].id + was)
         }
     }
 

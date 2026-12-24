@@ -71,12 +71,46 @@ class ConsoleFeedTest {
         val feed = ConsoleFeed(session, scope)
         feed.skipTemperatures(true)
         scope.launch { feed.follow() }
-        repeat(3) { controls.console("M105") }
+        repeat(3) { printer.script("M105") { } }
         controls.console("M118 done")
         val s = feed.wait("the lines") { st -> "echo: done" in st.texts() && st.loaded }
         assertTrue("${s.texts()}", s.lines.none { it.kind == ConsoleLine.Kind.Output && it.text.startsWith("B:") })
         feed.skipTemperatures(false)
         feed.wait("the temperatures") { st -> st.texts().count { it.startsWith("B:") } == 3 }
+    }
+
+    @Test fun `whoever is reading keeps their place when the store is read again`() = Rig().run {
+        val feed = ConsoleFeed(session, scope)
+        live()
+        repeat(20) { controls.console("M118 $it") }
+        val before = feed.wait("the lines") { it.lines.size == 40 }.lines
+        printer.script("M118 from elsewhere") { }
+        feed.wait("one more") { it.lines.size == 41 }
+        scope.launch { feed.follow() }
+        val s = feed.wait("the store") { it.loaded }
+        // The command from elsewhere is only in the store.
+        assertEquals(before.map { it.id to it.text }, s.lines.take(40).map { it.id to it.text })
+        mock.down()
+        until("the drop") { !it.online }
+        printer.script("M118 meanwhile") { }
+        delay(50)
+        mock.up()
+        session.retryNow()
+        val after = feed.wait("the missed line") { "echo: meanwhile" in it.texts() }.lines
+        assertEquals(before.map { it.id to it.text }, after.take(40).map { it.id to it.text })
+        assertEquals("newer lines have higher numbers", after.map { it.id }.sorted().distinct(), after.map { it.id })
+    }
+
+    @Test fun `an M105 gets its answer although temperatures are hidden`() = Rig().run {
+        val feed = ConsoleFeed(session, scope)
+        feed.skipTemperatures(true)
+        live()
+        printer.script("M105") { }
+        controls.console("M105")
+        printer.script("M105\nM118 end") { }
+        val s = feed.wait("the end") { "echo: end" in it.texts() }
+        assertEquals(1, s.texts().count { it.startsWith("B:") })
+        assertEquals("M105", s.texts()[0])
     }
 
     @Test fun `the app can add an error of its own, and another printer starts empty`() = Rig().run {
