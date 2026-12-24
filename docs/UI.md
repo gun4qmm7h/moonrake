@@ -35,14 +35,24 @@ ui.act("home") { ui.model.controls.home() }                // one at a time per 
 ui.act(null) { ui.model.controls.jog('x', 10.0) }          // every tap counts
 ```
 
+An action with several steps has to ask Klipper again before each later one (`Controls.refuseIfPrinting`): status reports are up
+to a quarter of a second old, and a print that waited for the first step begins the moment it is over.
+
 **Confirming.** `ui.ask(Ask(title, text, yes, danger) { ... })`. Needed before homing, unlocking movement, starting, cancelling,
 deleting, calibrating, saving the config, skipping an object and restarting. The button names the action.
 
 **Going places.** `ui.nav.open(Page.Level)`, `ui.nav.show(Tab.Print)`, `ui.nav.back()`. For a panel, keep a local state and
 show `Sheet(title, onClose) { ... }`.
 
-**Shared parts** (`ui/parts`): `PillButton`, `RoundTap`, `IconTap`, `TextTap`, `FigureBand` + `Figure`, `ValueCell`, `ListRow`,
-`ToggleRow`, `FactRow`, `GroupTitle`, `Hairline`, `Field`, `Choice`, `Amount`, `Notice`, `ticking(ui)` for countdowns.
+**Shared parts** (`ui/parts`)
+
+- Buttons: `PillButton`, `RoundTap`, `IconTap`, `TextTap`
+- Rows: `ListRow`, `ToggleRow`, `FactRow`, `FigureBand` + `Figure`, `ValueCell`, `GroupTitle`, `Hairline`. For a row of your own,
+  `Modifier.tapRow(Modifier.clickable { ... })` gives it the same highlight.
+- Input: `Field`, `Choice`, `Amount`
+- Messages: `Notice`, `Loading`, `Trouble`, `Spinner`
+- `WhileShown { ... }` runs something as long as the screen is showing, `ticking(ui)` counts down, `isShort()` tells that the phone
+  lies on its side.
 
 # Testing it
 
@@ -61,36 +71,14 @@ class MoveTest : UiTest() {
 
 `printer` plays every situation: `printing(file, 0.45)`, `pauseNow()`, `failNow()`, `shutdown()`, `tilt()`, `turnKnob()`,
 `setMesh()`, `failProbeIn`, `files`, `history`; `mock.down()` and `mock.up()` cut the connection. Extend the mock where it lacks something.
+`printing()` puts a print there at once. A start from another client goes through `printer.script("SDCARD_PRINT_FILE ...")`, which
+waits its turn behind whatever is running, as in Klipper.
+
 Shoot each main state once, plus one at `fontScale = 1.6f`. Prefix the names with the screen.
 
 ```
-source ~/android-toolchain/env.sh
-flock ~/moonrake-work/gradle.lock ./gradlew -q :app:testDebugUnitTest --tests 'app.moonrake.MoveTest'
+./gradlew :app:testDebugUnitTest --tests 'app.moonrake.MoveTest'
 ```
 
-One Gradle run at a time on this machine, always through that lock and without extra JVM options, so everyone shares one daemon.
-Run only your own test classes. Commit screenshots once, with your last commit.
-
-# Who owns what
-
-| Owner | Files |
-|---|---|
-| bed | `ui/move`, `ui/bed`, `ui/skip` |
-| library | `ui/files`, `ui/macros`, `ui/console`, `ui/history` |
-| lead | everything else, including `ui/parts`, `ui/theme`, `ui/Root.kt` |
-
-Adding an icon to `Glyphs` is fine for anyone. For other changes to shared files, make a small separate commit and say so in its
-message.
-
-# Changes to shared parts
-
-Newest first. Rebase onto `main` if you need one.
-
-- `UiTest`: `type(text)` for the text field on screen, `deny(Access.…)`, `asked` and `answer(yes)` for Android's permission
-  questions, `start(first = true)` for a fresh install. Screenshots no longer show the highlight of the last tap.
-- `isShort()` tells that the phone lies on its side; `Screen` and the tab bar then use less space.
-- `PillButton(inset = …)` for narrow buttons. Without access to the local network, `LinkNotice` explains that and offers to allow it.
-- Memory: the daemon's size is set in `~/.gradle/gradle.properties` on this machine, for all worktrees alike.
-- `Asks.startPrint`: the button that goes ahead now says "Start" instead of "Print", which was also the name of a tab.
-- `UiTest.shows`, `see`, `gone` and `text` also match what a screen reader says (content descriptions).
-- `UiTest.start` marks the one-time alerts offer as answered, so it does not cover the screen.
+More of `UiTest`: `type(text)` fills the text field on screen. `deny(Access.…)`, `asked` and `answer(yes)` play Android's permission
+questions. `start(first = true)` is a fresh install. `see`, `gone` and `text` also match what a screen reader says.
