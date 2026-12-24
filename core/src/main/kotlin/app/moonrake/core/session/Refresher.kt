@@ -23,7 +23,8 @@ class Refresher(private val session: PrinterSession, scope: CoroutineScope, outd
 
     init {
         scope.launch { session.events.collect { if (outdated(it)) again() } }
-        scope.launch { session.state.map { it.online }.distinctUntilChanged().collect { again() } }
+        // Each connection carries its own start time, so even an interruption too short to be noticed counts.
+        scope.launch { session.state.map { it.link as? Link.Online }.distinctUntilChanged().collect { again() } }
     }
 
     /** Everything read so far counts as out of date. */
@@ -31,13 +32,13 @@ class Refresher(private val session: PrinterSession, scope: CoroutineScope, outd
 
     /**
      * Runs until it is cancelled. Calls [read] for whatever [wanted] names, as long as there is a connection. [read]
-     * returns true when it worked. A burst of changes leads to a few reads, not to one for each. Works in the background,
-     * so a screen can call it from the main thread.
+     * returns true when it worked. What was read counts only while [has] says that it is still there. A burst of changes
+     * leads to a few reads, not to one for each. Works in the background, so a screen can call it from the main thread.
      */
-    suspend fun <K : Any> keep(wanted: Flow<K>, read: suspend (K) -> Boolean) = withContext(Dispatchers.Default) {
+    suspend fun <K : Any> keep(wanted: Flow<K>, has: (K) -> Boolean = { true }, read: suspend (K) -> Boolean) = withContext(Dispatchers.Default) {
         wanted.distinctUntilChanged().collectLatest { k ->
             stamp.collect { s ->
-                if (readAt[k] == s || !session.state.value.online) return@collect
+                if (readAt[k] == s && has(k) || !session.state.value.online) return@collect
                 if (read(k)) readAt[k] = s
                 delay(PAUSE_MS)
             }
