@@ -62,6 +62,22 @@ class TurnsTest {
         }
     }
 
+    @Test fun `short amounts for the map, rounded like the words`() {
+        assertEquals(
+            listOf("<\u215B", "\u215B", "\u00BC", "\u215C", "\u00BD", "\u215D", "\u00BE", "\u215E", "1", "1\u00BC", "3\u00BD"),
+            listOf(3, 4, 15, 22, 31, 37, 45, 53, 57, 75, 210).map { Turns(it).short },
+        )
+    }
+
+    @Test fun `one line per knob`() {
+        fun knob(raise: Double, minutes: Int, base: Boolean = false) =
+            KnobReading("screw2", "Back left", null, 0.0, raise, if (raise > 0) Direction.Clockwise else Direction.Counterclockwise, Turns(minutes), base)
+        assertEquals("Back left: turn clockwise, a quarter turn", TurnText.line(knob(0.18, 15)))
+        assertEquals("Back left: turn counterclockwise, half a turn", TurnText.line(knob(-0.35, 30)))
+        assertEquals("Back left: leave it", TurnText.line(knob(0.04, 3)))
+        assertEquals("Back left: don\u2019t turn", TurnText.line(knob(0.0, 0, base = true)))
+    }
+
     @Test fun `instruction and effect`() {
         assertEquals("Turn clockwise, a quarter turn", TurnText.instruction(Direction.Clockwise, Turns(15)))
         assertEquals("00:16 on Klipper\u2019s dial, 0.27 turns", TurnText.exact(Turns(16)))
@@ -173,6 +189,8 @@ class KnobsTest {
     }
 
     @Test fun `corner names when the config has none`() {
+        assertEquals("Front left", Knobs.title(config.screws.first().copy(name = "front left screw"), config.screws))
+        assertEquals("a name that is only that word stays", "Knob", Knobs.title(config.screws.first().copy(name = "knob"), config.screws))
         val plain = config.screws.map { it.copy(name = "screw at 73.000,38.500") }
         assertEquals(listOf("Front left", "Front right", "Back right", "Back left"), plain.map { Knobs.title(it, plain) })
     }
@@ -192,7 +210,7 @@ class KnobsTest {
     @Test fun `what the user reads after re-measuring`() {
         val a = measure(2.5, 2.2, 2.5, 2.8)
         fun text(m: Measurement, prev: Measurement?, t: Set<String>) = LevelText.verdict(LevelState(current = m, previous = prev, trend = Trends.of(prev, m, t)))!!
-        assertEquals("0.60 mm between highest and lowest", text(a, null, emptySet()).title)
+        assertEquals("the map shows the spread", "2 knobs to turn", text(a, null, emptySet()).title)
         assertEquals("Getting better: 0.60 mm to 0.30 mm", text(measure(2.5, 2.35, 2.5, 2.65), a, emptySet()).title)
         val wrong = text(measure(2.5, 1.9, 2.5, 3.1), a, setOf("screw2", "screw4"))
         assertEquals("Turned the wrong way: 0.60 mm to 1.20 mm", wrong.title)

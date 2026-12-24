@@ -348,7 +348,10 @@ object LevelText {
         val change = s.previous?.let { "${mm(it.spread)} to $now" }
         return when (s.trend) {
             Trend.LevelEnough -> Verdict("Level enough", "Every knob is within ${mm(Knobs.TOLERANCE_MM)} of the reference. No more turning needed.")
-            Trend.First -> Verdict("$now between highest and lowest", "Start with the largest correction. Tick off each knob once you have turned it.")
+            Trend.First -> {
+                val n = m.knobs.count { !it.levelEnough }
+                Verdict(if (n == 1) "One knob to turn" else "$n knobs to turn", "Start with the largest correction. Tick off each knob once you have turned it.")
+            }
             Trend.Better -> Verdict("Getting better: $change", "One more round should bring it closer.")
             Trend.NoChange -> Verdict(
                 "No real change: $change",
@@ -360,7 +363,7 @@ object LevelText {
             )
             Trend.WrongWay -> Verdict(
                 "Turned the wrong way: $change",
-                "The corners you turned moved away from level. Look from above when judging clockwise, or go by \u201Craises\u201D and \u201Clowers\u201D. If you did, the knobs on this printer work the other way round.",
+                "The corners you turned moved away from level. Look from above when judging clockwise, or go by \u201Craises\u201D and \u201Clowers\u201D. If you did, the knobs work the other way round here: swap CW and CCW in screw_thread in the printer\u2019s config.",
             )
         }
     }

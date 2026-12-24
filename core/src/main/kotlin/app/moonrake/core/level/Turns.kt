@@ -17,6 +17,14 @@ data class Turns(val minutes: Int) {
     /** Klipper's own notation, for comparing with the console. */
     val clock: String get() = "%02d:%02d".format(java.util.Locale.ROOT, full, rest)
 
+    /** For a small space: "\u00BC", "1\u215C", rounded to eighths like [words]. */
+    val short: String
+        get() {
+            val eighths = (minutes / 7.5).roundToInt()
+            val part = PARTS[eighths % 8]
+            return if (eighths == 0) "<\u215B" else if (eighths < 8) part else "${eighths / 8}$part"
+        }
+
     /** "a quarter turn", "just over half a turn", "1 full turn and a quarter". */
     val words: String
         get() {
@@ -40,6 +48,7 @@ data class Turns(val minutes: Int) {
         }
 
     companion object {
+        private val PARTS = listOf("", "\u215B", "\u00BC", "\u215C", "\u00BD", "\u215D", "\u00BE", "\u215E")
         private val SHORT = mapOf(
             1 to "an eighth of a turn", 2 to "a quarter turn", 3 to "three eighths of a turn", 4 to "half a turn",
             5 to "five eighths of a turn", 6 to "three quarters of a turn", 7 to "seven eighths of a turn",
@@ -93,6 +102,13 @@ data class Thread(val clockwiseRaises: Boolean, val size: String, val pitch: Dou
 object TurnText {
     /** "Turn clockwise, a quarter turn". */
     fun instruction(direction: Direction, turns: Turns): String = "Turn ${direction.word}, ${turns.words}"
+
+    /** The whole instruction for one knob: "Back left: turn clockwise, a quarter turn". */
+    fun line(k: KnobReading): String = when {
+        k.isBase -> "${k.name}: don\u2019t turn"
+        k.levelEnough -> "${k.name}: leave it"
+        else -> "${k.name}: turn ${k.direction.word}, ${k.turns.words}"
+    }
 
     /** The exact value under the words: "00:16 on Klipper's dial, 0.27 turns". */
     fun exact(turns: Turns): String = "${turns.clock} on Klipper\u2019s dial, ${Format.fixed(turns.turns, 2)} turns"
