@@ -36,7 +36,8 @@ data class PrinterInfo(
     val hasFan: Boolean get() = "fan" in objects
     val hasMesh: Boolean get() = "bed_mesh" in objects
     val hasExclude: Boolean get() = "exclude_object" in objects
-    val hasScrews: Boolean get() = "screws_tilt_adjust" in objects && screws != null
+    /** Judged by the config, not by the status object, which older Klipper versions do not have. */
+    val hasScrews: Boolean get() = screws != null
     val sensorKeys: List<String>
         get() = objects.filter { it.startsWith("filament_switch_sensor ") || it.startsWith("filament_motion_sensor ") }
 

@@ -133,7 +133,8 @@ object Knobs {
 
     private val PROBED = Regex("""^(?://\s*)?probe:? at (-?[\d.]+),(-?[\d.]+) (?:is|bed will contact at) z=""")
 
-    fun isProbeLine(line: String): Boolean = PROBED.containsMatchIn(line.trim())
+    /** The spot a probe report belongs to, or null for any other line. Several samples at one spot count once. */
+    fun probedAt(line: String): String? = PROBED.find(line.trim())?.let { it.groupValues[1] + "," + it.groupValues[2] }
 }
 
 /** What re-measuring showed. */

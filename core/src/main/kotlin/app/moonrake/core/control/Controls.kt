@@ -26,6 +26,7 @@ class Controls(
     private val now: () -> Long,
     private val onOwnAct: (OwnAct) -> Unit = {},
 ) {
+    private val ownMoves = OwnMoves()
     private val _lock = MutableStateFlow(MotionLock())
     val lock: StateFlow<MotionLock> = _lock.asStateFlow()
 
@@ -36,13 +37,17 @@ class Controls(
                 if (!live || print?.active == true) lockMovement()
             }
         }
+        scope.launch { session.state.map { it.status?.busy == true }.distinctUntilChanged().collect { ownMoves.busyChanged(it, now()) } }
     }
 
     private val s get() = session.state.value
 
+    /** Why this is not possible right now, or null when it is. */
+    fun block(act: Act): String? = Rules.block(act, s.status, s.info, ownMoves.only(s.status?.busy == true, now()))
+
     private fun refuse(act: Act): Outcome? = when {
         !s.live -> Outcome.NotSent("Not connected. Nothing was sent.")
-        else -> Rules.block(act, s.status, s.info)?.let { Outcome.Refused(it) }
+        else -> block(act)?.let { Outcome.Refused(it) }
     }
 
     private suspend fun send(build: () -> String): Outcome {
@@ -101,16 +106,27 @@ class Controls(
         refuse(Act.Jog)?.let { return it }
         val status = s.status ?: return Outcome.NotSent("Not connected. Nothing was sent.")
         if (!status.toolhead.homed(axis)) return Outcome.Refused("Home ${axis.uppercaseChar()} first")
-        val i = "XYZ".indexOf(axis.uppercaseChar())
+        val name = axis.uppercaseChar()
+        val i = "XYZ".indexOf(name)
         val min = status.toolhead.min.getOrNull(i)
         val max = status.toolhead.max.getOrNull(i)
-        val at = status.toolhead.position.getOrNull(i)
+        val at = ownMoves.expected(name, now()) ?: status.toolhead.position.getOrNull(i)
         if (i < 0 || min == null || max == null || at == null) return Outcome.Refused("The printer did not report its limits")
         val d = Gcode.jogDistance(axis, distance, at, min, max)
-        if (d == 0.0) return Outcome.Refused("${axis.uppercaseChar()} is already at its limit")
+        if (d == 0.0) return Outcome.Refused("$name is already at its limit")
         val speed = if (i == 2) minOf(s.info?.maxZVelocity ?: 5.0, 10.0) else minOf(s.info?.maxVelocity ?: 100.0, 100.0)
         _lock.update { it.moved(now()) }
-        return send { Gcode.jog(axis, d, speed) }
+        return move(name, at + d) { Gcode.jog(axis, d, speed) }
+    }
+
+    private suspend fun move(axis: Char?, target: Double, build: () -> String): Outcome {
+        val ticket = ownMoves.begin(axis, target, now()) ?: return Outcome.Refused("The printer is busy")
+        var done: Outcome? = null
+        try {
+            return send(build).also { done = it }
+        } finally {
+            ownMoves.end(ticket, done?.ok == true, now())
+        }
     }
 
     /** Confirmed one by one by the user, so it does not need the lock. */
@@ -120,7 +136,7 @@ class Controls(
         locked()?.let { return it }
         refuse(Act.Extrude)?.let { return it }
         _lock.update { it.moved(now()) }
-        return send { Gcode.extrude(mm, mmPerSecond, s.info?.maxExtrudeDistance ?: 50.0, s.info?.maxExtrudeSpeed) }
+        return move(null, 0.0) { Gcode.extrude(mm, mmPerSecond, s.info?.maxExtrudeDistance ?: 50.0, s.info?.maxExtrudeSpeed) }
     }
 
     suspend fun motorsOff(): Outcome = refuse(Act.MotorsOff) ?: send { Gcode.MOTORS_OFF }

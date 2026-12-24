@@ -1,0 +1,294 @@
+package app.moonrake.core.level
+
+import app.moonrake.core.control.Act
+import app.moonrake.core.control.Controls
+import app.moonrake.core.control.Gcode
+import app.moonrake.core.control.Rules
+import app.moonrake.core.model.ScrewReading
+import app.moonrake.core.model.ScrewsStatus
+import app.moonrake.core.model.StatusTree
+import app.moonrake.core.model.obj
+import app.moonrake.core.rpc.RpcException
+import app.moonrake.core.session.Outcome
+import app.moonrake.core.session.PrinterSession
+import app.moonrake.core.session.SessionEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlin.math.abs
+
+/** Where the guide stands. */
+sealed interface LevelStep {
+    data object Prepare : LevelStep
+
+    /** Waiting for the bed to warm up. Nothing has moved yet, so this can be stopped. */
+    data class Heating(val target: Double) : LevelStep
+    data object Homing : LevelStep
+    data class Probing(val done: Int, val total: Int) : LevelStep
+
+    /** [LevelState.current] holds what was just measured. */
+    data object Results : LevelStep
+    data class Failed(val failure: LevelFailure) : LevelStep
+}
+
+data class LevelFailure(val title: String, val advice: String, /** Klipper's own words. */ val detail: String? = null)
+
+data class LevelState(
+    val step: LevelStep = LevelStep.Prepare,
+    /** From this run only. Null while measuring and after a failure: old numbers do not describe a bed whose knobs were turned. */
+    val current: Measurement? = null,
+    /** The measurement before, for comparison only. */
+    val previous: Measurement? = null,
+    /** Knobs ticked off since [current] was taken. */
+    val turned: Set<String> = emptySet(),
+    val trend: Trend = Trend.First,
+) {
+    val running: Boolean get() = step is LevelStep.Heating || step is LevelStep.Homing || step is LevelStep.Probing
+
+    /** Knobs still to be turned. */
+    val open: List<KnobReading> get() = current?.ordered.orEmpty().filter { !it.levelEnough && it.key !in turned }
+}
+
+/** Measures the bed at its screws and walks the user through turning the knobs until it is level enough. */
+class LevelGuide(
+    private val session: PrinterSession,
+    private val controls: Controls,
+    private val scope: CoroutineScope,
+    private val now: () -> Long,
+) {
+    private val _state = MutableStateFlow(LevelState())
+    val state: StateFlow<LevelState> = _state.asStateFlow()
+    private var run: Job? = null
+
+    init {
+        // Once something has been printed, earlier knob readings are history.
+        scope.launch {
+            session.state.map { it.status?.print?.state?.active == true }.distinctUntilChanged().collect { if (it) reset() }
+        }
+    }
+
+    fun reset() {
+        run?.cancel()
+        _state.value = LevelState()
+    }
+
+    fun toggle(key: String) = _state.update { s ->
+        val knob = s.current?.knobs?.firstOrNull { it.key == key }
+        if (s.step != LevelStep.Results || knob == null || knob.isBase) s
+        else s.copy(turned = if (key in s.turned) s.turned - key else s.turned + key)
+    }
+
+    /** Gives up waiting for the bed. The heater stays as it is. */
+    fun stopHeating() {
+        if (_state.value.step !is LevelStep.Heating) return
+        run?.cancel()
+        _state.update { it.copy(step = LevelStep.Prepare) }
+    }
+
+    /**
+     * Homes if needed and probes every screw. Call only after the user has confirmed: this moves the printer.
+     * [heatTo] warms the bed first and waits for it.
+     */
+    fun measure(heatTo: Double? = null) {
+        if (run?.isActive == true) return
+        run = scope.launch {
+            val before = _state.value
+            val compare = before.current ?: before.previous
+            val turned = before.turned
+            fun show(step: LevelStep) = _state.update { it.copy(step = step, current = null, previous = compare, turned = turned) }
+            try {
+                if (heatTo != null) {
+                    show(LevelStep.Heating(heatTo))
+                    warm(heatTo)
+                }
+                val m = probe(::show)
+                _state.value = LevelState(LevelStep.Results, m, compare, emptySet(), Trends.of(compare, m, turned))
+            } catch (e: Stopped) {
+                show(LevelStep.Failed(e.failure))
+            }
+        }
+    }
+
+    private class Stopped(val failure: LevelFailure) : Exception()
+
+    private fun check(o: Outcome) {
+        when (o) {
+            Outcome.Done -> Unit
+            is Outcome.Refused -> throw Stopped(LevelFailures.of(o.message))
+            is Outcome.NotSent -> throw Stopped(LevelFailures.notSent(o.message))
+            is Outcome.Unsure -> throw Stopped(LevelFailures.lost)
+        }
+    }
+
+    private suspend fun warm(target: Double) {
+        check(controls.heatBed(target))
+        // The heater needs a moment to report its new target. After that, a lower one means somebody changed it.
+        withTimeoutOrNull(3_000) { session.state.first { !it.live || (it.status?.bed?.target ?: 0.0) >= target - 0.5 } }
+        val s = session.state.first { s ->
+            val bed = s.status?.bed
+            !s.live || (bed?.temperature ?: 0.0) >= target - 1.0 || (bed?.target ?: 0.0) < target - 0.5
+        }
+        if (!s.live) throw Stopped(LevelFailures.lost)
+        if ((s.status?.bed?.temperature ?: 0.0) < target - 1.0) {
+            throw Stopped(LevelFailure("Heating was stopped", "The bed heater was switched off or set lower. Start again when you are ready."))
+        }
+    }
+
+    private suspend fun probe(show: (LevelStep) -> Unit): Measurement {
+        val s = session.state.value
+        if (!s.live) throw Stopped(LevelFailures.notSent("Not connected. Nothing was sent."))
+        Rules.block(Act.LevelBed, s.status, s.info)?.let { throw Stopped(LevelFailure("Cannot measure now", "$it.")) }
+        val config = s.info?.screws ?: throw Stopped(LevelFailures.notConfigured)
+        val before = results()
+
+        if (s.status?.toolhead?.allHomed != true) {
+            show(LevelStep.Homing)
+            check(controls.home())
+        }
+
+        show(LevelStep.Probing(0, config.screws.size))
+        return coroutineScope {
+            val lines = MutableStateFlow(emptyList<String>())
+            // Listening starts before the command goes out, so no line of this run is missed.
+            val listener = launch(start = CoroutineStart.UNDISPATCHED) {
+                session.events.collect { e ->
+                    if (e !is SessionEvent.Console || e.sent) return@collect
+                    lines.update { it + e.text }
+                    val done = lines.value.mapNotNull { Knobs.probedAt(it) }.distinct().size
+                    if (_state.value.step is LevelStep.Probing) show(LevelStep.Probing(done.coerceAtMost(config.screws.size), config.screws.size))
+                }
+            }
+            try {
+                val printing = session.state.value.status?.print?.state?.active == true
+                if (printing) throw Stopped(LevelFailure("Cannot measure now", "Not while a print is running."))
+                val outcome = session.gcode(Gcode.SCREWS)
+                val after = if (outcome is Outcome.Done || outcome is Outcome.Refused) results() else null
+                // With a limit set in the config the command reports an error although every screw was measured.
+                val overLimit = outcome is Outcome.Refused && after != null && after.error && after.results.isNotEmpty() && after.results != before.results
+                if (!overLimit) check(outcome)
+                // Klipper prints the values before it answers, but the last lines may still be on their way to us.
+                withTimeoutOrNull(1_500) { lines.first { Knobs.fromConsole(it, config).size == config.screws.size } }
+                read(before.results, after?.results.orEmpty(), Knobs.fromConsole(lines.value, config))
+            } finally {
+                listener.cancel()
+            }
+        }
+    }
+
+    /**
+     * Klipper keeps the last results until the next successful run, and other programs can start one too. Results count
+     * only if they changed during this run, or if this run's console output shows the very same heights.
+     */
+    private fun read(before: Map<String, ScrewReading>, after: Map<String, ScrewReading>, printed: Map<String, ScrewReading>): Measurement {
+        val info = session.state.value.info
+        val config = info?.screws ?: throw Stopped(LevelFailures.lost)
+        val confirmed = printed.keys == after.keys && after.all { (k, r) -> abs(r.z - printed.getValue(k).z) < 2e-5 }
+        val fresh = after.isNotEmpty() && (after != before || confirmed)
+        val m = if (fresh) Knobs.read(after, config, info, now()) else Knobs.read(printed, config, info, now(), fromConsole = true)
+        if (m == null) throw Stopped(LevelFailures.nothingNew)
+        if (!Knobs.consistent(m, config.thread)) throw Stopped(LevelFailures.contradiction)
+        return m
+    }
+
+    private suspend fun results(): ScrewsStatus = try {
+        session.query(JsonObject(mapOf(OBJECT to JsonNull))).obj(OBJECT)?.let { StatusTree.screws(it) } ?: ScrewsStatus()
+    } catch (_: RpcException.Refused) {
+        ScrewsStatus() // An older Klipper without this status object. The console has the numbers.
+    } catch (_: RpcException) {
+        throw Stopped(LevelFailures.lost)
+    }
+
+    private companion object {
+        const val OBJECT = "screws_tilt_adjust"
+    }
+}
+
+/** Klipper's errors in words that say what to look at. */
+object LevelFailures {
+    val lost = LevelFailure(
+        "Connection lost while measuring",
+        "The printer may have carried on. Its numbers were not received in full, so nothing is shown. Measure again once it is back.",
+    )
+    val notConfigured = LevelFailure("No knob positions configured", "Add [screws_tilt_adjust] to the printer's config to use this guide.")
+    val nothingNew = LevelFailure(
+        "No new results",
+        "The printer finished without reporting heights for every knob. The last results are from an earlier run, so they are not shown.",
+    )
+    val contradiction = LevelFailure(
+        "Directions do not add up",
+        "Klipper's turn directions do not match the heights and the screw thread in its config. They are not shown, so no knob gets turned the wrong way.",
+    )
+
+    fun notSent(message: String) = LevelFailure("Nothing was measured", message)
+
+    fun of(message: String): LevelFailure {
+        fun has(vararg s: String) = s.any { message.contains(it, ignoreCase = true) }
+        val (title, advice) = when {
+            has("No trigger on probe") ->
+                "The probe did not touch the bed" to "The bed may be far too low at one corner, or the probe pin does not come down. Raise the lowest corner a little, check the probe, then try again."
+            has("Probe triggered prior to movement") ->
+                "The probe was already pressed" to "The bed may be too high at one corner, or the pin is stuck or dirty. Lower that corner a little, check the pin, then try again."
+            has("BLTouch failed") ->
+                "The BLTouch pin did not respond" to "Check that the pin moves freely and that its cable is firmly plugged in, then try again."
+            has("samples_tolerance") ->
+                "The readings did not agree" to "The probe measured different heights at the same spot. Check that the probe and the bed are not loose, then try again."
+            has("Must home") ->
+                "The printer lost its position" to "It has to home again before it can measure. Try again and it will."
+            has("out of range") ->
+                "A measuring point is out of reach" to "One of the positions in [screws_tilt_adjust] lies outside the printer's limits. Correct it in the config."
+            has("still triggered after retract", "after full movement", "during endstop homing", "during homing", "Homing failed") ->
+                "Homing failed" to "Check that nothing blocks the axes and that the endstops work, then try again."
+            has("shutdown", "Lost communication", "Timer too close", "disconnected") ->
+                "Klipper stopped" to "Klipper shut down while measuring. Restart it, then try again."
+            has("Unknown command") ->
+                "The printer does not know this command" to "Add [screws_tilt_adjust] to the printer's config to use this guide."
+            else -> "Measuring failed" to "The printer stopped with an error. Fix the cause, then try again."
+        }
+        return LevelFailure(title, advice, message)
+    }
+}
+
+/** What to tell the user after measuring. */
+object LevelText {
+    data class Verdict(val title: String, val text: String)
+
+    fun verdict(s: LevelState): Verdict? {
+        val m = s.current ?: return null
+        val now = mm(m.spread)
+        val change = s.previous?.let { "${mm(it.spread)} to $now" }
+        return when (s.trend) {
+            Trend.LevelEnough -> Verdict("Level enough", "Every knob is within ${mm(Knobs.TOLERANCE_MM)} of the reference. No more turning needed.")
+            Trend.First -> Verdict("$now between highest and lowest", "Start with the largest correction. Tick off each knob once you have turned it.")
+            Trend.Better -> Verdict("Getting better: $change", "One more round should bring it closer.")
+            Trend.NoChange -> Verdict(
+                "No real change: $change",
+                "Check that turning a knob really moves its corner, and that the bed and the probe are not loose.",
+            )
+            Trend.Worse -> Verdict(
+                "Worse than before: $change",
+                "The knobs may work the other way round on this printer, or the bed is loose. Turn one knob by an eighth of a turn and measure again to find out.",
+            )
+            Trend.WrongWay -> Verdict(
+                "Turned the wrong way: $change",
+                "The corners you turned moved away from level. Look from above when judging clockwise, or go by \u201Craises\u201D and \u201Clowers\u201D. If you did, the knobs on this printer work the other way round.",
+            )
+        }
+    }
+
+    /** Where to look from, shown with every result. */
+    const val VIEWPOINT = "Directions are as seen from above, looking down on the bed. With your hand under the bed and looking up at the knob, the same turn looks the other way round."
+
+    private fun mm(v: Double) = app.moonrake.core.text.Format.fixed(v, 2) + " mm"
+}

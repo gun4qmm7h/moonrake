@@ -14,28 +14,24 @@ enum class Act {
  * the moment of sending, because the state can change between drawing a button and pressing it.
  */
 object Rules {
-    /** Null when allowed, otherwise the reason in plain words. */
-    fun block(act: Act, status: Status?, info: PrinterInfo?): String? {
+    /**
+     * Null when allowed, otherwise the reason in plain words. [ownMove] is true while the printer is only busy with a
+     * jog or extrusion from this app, which must not block the next one.
+     */
+    fun block(act: Act, status: Status?, info: PrinterInfo?, ownMove: Boolean = false): String? {
         if (status == null || info == null) return "Not connected to the printer"
         val p = status.print.state
         val printing = p == PrintState.Printing
         val paused = p == PrintState.Paused
+        val busy = status.busy && !ownMove
         return when (act) {
-            Act.Jog -> when {
-                p.active -> "Not while a print is running"
-                status.busy -> "The printer is busy"
-                else -> null
-            }
-            Act.Home -> when {
-                p.active -> "Not while a print is running"
-                status.busy -> "The printer is busy"
-                else -> null
-            }
+            Act.Jog -> if (p.active) "Not while a print is running" else if (busy) "The printer is busy" else null
+            Act.Home -> if (p.active) "Not while a print is running" else if (status.busy) "The printer is busy" else null
             // Changing filament during a pause needs the extruder, so only a moving print blocks these two.
             Act.Extrude -> when {
                 printing -> "Not while a print is running"
                 !info.hasExtruder -> "No extruder"
-                status.busy -> "The printer is busy"
+                busy -> "The printer is busy"
                 !hotEnough(status, info) -> "Nozzle is below ${info.minExtrudeTemp.toInt()}\u00B0"
                 else -> null
             }

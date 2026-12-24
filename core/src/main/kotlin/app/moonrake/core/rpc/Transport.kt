@@ -9,6 +9,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
 import java.io.IOException
 import java.net.ConnectException
 import java.net.InetAddress
@@ -151,6 +152,7 @@ class OkHttpConnector(client: OkHttpClient = Http.client()) : Connector {
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) = onText(text)
+        override fun onMessage(webSocket: WebSocket, bytes: ByteString) = onText(bytes.utf8())
 
         override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
             webSocket.close(1000, null)
