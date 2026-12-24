@@ -159,6 +159,9 @@ class Controls(
         return console(line)
     }
 
+    /** For the macros that load and unload filament. Allowed during a pause, which is when filament gets changed. */
+    suspend fun filament(macro: Macro, values: Map<String, String> = emptyMap()): Outcome = refuse(Act.Filament) ?: runMacro(macro, values)
+
     suspend fun console(text: String): Outcome {
         val line = try { Gcode.console(text) } catch (e: UnsafeInput) { return Outcome.Refused(e.message.orEmpty()) }
         // Sent as G-code, a stop would wait in line behind whatever is running.

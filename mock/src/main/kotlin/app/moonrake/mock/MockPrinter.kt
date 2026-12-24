@@ -130,6 +130,9 @@ class MockPrinter(
     private var meshMin = 0.0 to 0.0
     private var meshMax = 0.0 to 0.0
     private val meshProfiles = LinkedHashMap<String, List<List<Double>>>()
+
+    /** What is in the config file. The rest is lost with a restart. */
+    private var savedProfiles: Map<String, List<List<Double>>> = emptyMap()
     var saveConfigPending = false
     private val random = Random(7)
 
@@ -286,7 +289,9 @@ class MockPrinter(
                 homed = ""; state = "standby"; file = ""; message = ""; progress = 0.0; printDuration = 0.0; totalDuration = 0.0; filamentUsed = 0.0
                 zOffset = 0.0; speed = 1.0; flow = 1.0; fan = 0.0; objects = emptyList(); excluded = emptyList(); currentObject = null
                 screwResults = emptyMap(); saveConfigPending = false; nozzleTarget = 0.0; bedTarget = 0.0; busyUntil = 0.0
-                loadMesh("default")
+                // Since February 2023 Klipper no longer loads the default profile by itself.
+                mesh = listOf(emptyList()); meshProfile = ""
+                meshProfiles.clear(); meshProfiles += savedProfiles
                 klippy = if (bad == null) "ready" else "error"
                 klippyMessage = bad ?: "Printer is ready"
             }
@@ -402,7 +407,7 @@ class MockPrinter(
             "BED_MESH_CALIBRATE" -> measureMesh()
             "BED_MESH_CLEAR" -> synchronized(lock) { mesh = listOf(emptyList()); meshProfile = "" }
             "BED_MESH_PROFILE" -> p["LOAD"]?.let { if (it !in meshProfiles) throw GcodeError("bed_mesh: Unknown profile [$it]") else synchronized(lock) { loadMesh(it) } }
-            "SAVE_CONFIG" -> { restart(); throw KlippyGone() }
+            "SAVE_CONFIG" -> { synchronized(lock) { savedProfiles = LinkedHashMap(meshProfiles) }; restart(); throw KlippyGone() }
             "RESTART", "FIRMWARE_RESTART" -> { restart(); throw KlippyGone() }
             "M112" -> { shutdown("Shutdown due to M112 command"); throw GcodeError("Shutdown due to M112 command") }
             "LOAD_FILAMENT", "UNLOAD_FILAMENT" -> {
@@ -450,7 +455,11 @@ class MockPrinter(
     private fun heat(name: String, target: Double, wait: Boolean) {
         val limit = when (name) { "extruder" -> 260.0; "heater_bed" -> 110.0; else -> throw GcodeError("The value '$name' is not valid for HEATER") }
         if (target > limit) throw GcodeError("Requested temperature (%.1f) out of range (0.0:%.1f)".format(Locale.ROOT, target, limit))
-        synchronized(lock) { if (name == "extruder") nozzleTarget = target else bedTarget = target }
+        synchronized(lock) {
+            if (name == "extruder") nozzleTarget = target else bedTarget = target
+            // Klipper reports "Printing" for a moment after any command that touches the toolhead's clock, this one included.
+            busyUntil = max(busyUntil, clock + 0.8)
+        }
         while (wait && target > 0 && (if (name == "extruder") nozzleTemp else bedTemp) < target - 1) pause(0.5)
     }
 
