@@ -309,7 +309,9 @@ class MockPrinter(
     /** Runs a script the way Klipper does: one after the other, answering once it is through. */
     fun script(text: String, done: (Exception?) -> Unit) {
         if (klippy == "disconnected") return done(KlippyGone())
-        if (klippy != "ready") return done(GcodeError(klippyMessage.lines().first()))
+        // Klipper takes these even when it has stopped.
+        val always = text.trim().uppercase() in setOf("RESTART", "FIRMWARE_RESTART")
+        if (klippy != "ready" && !always) return done(GcodeError(klippyMessage.lines().first()))
         gcode.execute {
             var error: Exception? = null
             scriptDepth++
@@ -318,7 +320,7 @@ class MockPrinter(
                     val line = raw.trim()
                     if (line.isEmpty()) continue
                     lines += line
-                    if (klippy != "ready") throw if (klippy == "shutdown") GcodeError(klippyMessage.lines().first()) else KlippyGone()
+                    if (klippy != "ready" && !always) throw if (klippy == "shutdown") GcodeError(klippyMessage.lines().first()) else KlippyGone()
                     nextError?.let { nextError = null; throw GcodeError(it) }
                     command(line)
                 }
