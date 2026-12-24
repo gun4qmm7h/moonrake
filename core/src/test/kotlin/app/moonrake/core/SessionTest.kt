@@ -73,13 +73,12 @@ class SessionTest {
 
     @Test fun `waits longer after each failed attempt, and retry cuts the wait short`() = Rig(start = false).run {
         mock.down()
-        val waits = CopyOnWriteArrayList<Link.Waiting>()
-        scope.launch { session.state.collect { s -> (s.link as? Link.Waiting)?.let { w -> if (waits.none { it.attempt == w.attempt }) waits += w } } }
         val hold = session.hold()
         session.connectTo(endpoint, null)
-        until("the first failure") { (it.link as? Link.Waiting)?.attempt == 1 }
-        assertEquals(LinkError.Refused, waits[0].error)
-        until("the second failure") { (it.link as? Link.Waiting)?.attempt == 2 }
+        val first = until("the first failure") { (it.link as? Link.Waiting)?.attempt == 1 }.link as Link.Waiting
+        assertEquals(LinkError.Refused, first.error)
+        val second = until("the second failure") { (it.link as? Link.Waiting)?.attempt == 2 }.link as Link.Waiting
+        assertTrue("it waited before trying again", second.retryAt - first.retryAt >= 1_900)
         val began = now()
         session.retryNow()
         until("the third failure") { (it.link as? Link.Waiting)?.attempt == 3 }

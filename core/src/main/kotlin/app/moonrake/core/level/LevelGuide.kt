@@ -72,6 +72,9 @@ class LevelGuide(
     val state: StateFlow<LevelState> = _state.asStateFlow()
     private var run: Job? = null
 
+    /** Marks the current run. A cancelled one may still be finishing and must not write any more. */
+    @Volatile private var ticket = Any()
+
     init {
         // Once something has been printed, earlier knob readings are history.
         scope.launch {
@@ -80,8 +83,13 @@ class LevelGuide(
     }
 
     fun reset() {
-        run?.cancel()
+        stop()
         _state.value = LevelState()
+    }
+
+    private fun stop() {
+        ticket = Any()
+        run?.cancel()
     }
 
     fun toggle(key: String) = _state.update { s ->
@@ -93,7 +101,7 @@ class LevelGuide(
     /** Gives up waiting for the bed. The heater stays as it is. */
     fun stopHeating() {
         if (_state.value.step !is LevelStep.Heating) return
-        run?.cancel()
+        stop()
         _state.update { it.copy(step = LevelStep.Prepare) }
     }
 
@@ -102,19 +110,27 @@ class LevelGuide(
      * [heatTo] warms the bed first and waits for it.
      */
     fun measure(heatTo: Double? = null) {
-        if (run?.isActive == true) return
+        val before = _state.value
+        if (before.running) return
+        val compare = before.current ?: before.previous
+        val turned = before.turned
+        val mine = Any().also { ticket = it }
+        fun set(next: LevelState) = _state.update { if (ticket === mine) next else it }
+        fun show(step: LevelStep) = set(LevelState(step, null, compare, turned))
+        // At once, so the old numbers are gone from the screen before anything moves.
+        val s = session.state.value
+        show(
+            when {
+                heatTo != null -> LevelStep.Heating(heatTo)
+                s.status?.toolhead?.allHomed != true -> LevelStep.Homing
+                else -> LevelStep.Probing(0, s.info?.screws?.screws?.size ?: 0)
+            },
+        )
         run = scope.launch {
-            val before = _state.value
-            val compare = before.current ?: before.previous
-            val turned = before.turned
-            fun show(step: LevelStep) = _state.update { it.copy(step = step, current = null, previous = compare, turned = turned) }
             try {
-                if (heatTo != null) {
-                    show(LevelStep.Heating(heatTo))
-                    warm(heatTo)
-                }
+                if (heatTo != null) warm(heatTo)
                 val m = probe(::show)
-                _state.value = LevelState(LevelStep.Results, m, compare, emptySet(), Trends.of(compare, m, turned))
+                set(LevelState(LevelStep.Results, m, compare, emptySet(), Trends.of(compare, m, turned)))
             } catch (e: Stopped) {
                 show(LevelStep.Failed(e.failure))
             }

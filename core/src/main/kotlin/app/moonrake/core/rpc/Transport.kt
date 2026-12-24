@@ -2,6 +2,7 @@ package app.moonrake.core.rpc
 
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -101,6 +102,8 @@ object Http {
     fun client(connectMs: Long = 5_000, readMs: Long = 15_000): OkHttpClient = OkHttpClient.Builder()
         .dispatcher(Dispatcher(pool()).apply { maxRequestsPerHost = 4 })
         .socketFactory(DiscardOnClose)
+        // No idle connections: after the phone has changed networks they are dead, and the first request would fail on one.
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
         .proxy(Proxy.NO_PROXY)
         .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
         .readTimeout(readMs, TimeUnit.MILLISECONDS)
