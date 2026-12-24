@@ -15,9 +15,15 @@ import app.moonrake.alerts.Heartbeat
 import app.moonrake.alerts.Notifier
 import app.moonrake.alerts.Pace
 import app.moonrake.alerts.PrintMonitor
+import app.moonrake.core.alerts.AlertMemory
+import app.moonrake.core.alerts.Follower
+import app.moonrake.core.alerts.MemoryStore
 import app.moonrake.core.alerts.OwnAct
 import app.moonrake.core.net.Endpoint
+import app.moonrake.core.session.MoonHttp
+import app.moonrake.data.Sealer
 import app.moonrake.data.Settings
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,6 +42,12 @@ import java.time.Duration
 
 /** With the real timing, in which nothing but the printer and the phone make the monitor look. */
 class CalmApp : TestApp() { override val pace = Pace() }
+
+/** A phone on which the code for the stored key can fail with an error. */
+class BrokenVaultApp : TestApp() {
+    @Volatile var broken = false
+    override val sealer = object : Sealer by TestSealer { override fun open(sealed: ByteArray) = if (broken) throw NoClassDefFoundError("test") else TestSealer.open(sealed) }
+}
 
 class MonitorTest : AppTest() {
     private var control: ServiceController<PrintMonitor>? = null
@@ -270,6 +282,30 @@ class MonitorTest : AppTest() {
         shadowOf(c.get()).setThrowInStartForeground(ForegroundServiceStartNotAllowedException("not from the background"))
         c.startCommand(0, 2)
         assertTrue(c.get().gone)
+        assertNotNull(scheduler.getPendingJob(CheckJob.FOLLOW))
+    }
+
+    @Test fun `an error inside the app is no outcome either`() {
+        printer.printing("bracket_v4.gcode", 0.5)
+        val broken = object : MemoryStore {
+            override suspend fun load(): AlertMemory = throw NoClassDefFoundError("test")
+            override suspend fun save(memory: AlertMemory) = Unit
+        }
+        assertNull(runBlocking { graph.alerts.look(Follower(MoonHttp(graph.target!!, graph.client), broken, { emptyMap() })) })
+        assertEquals("nothing is announced that is not known", emptyList<String>(), notices())
+        assertEquals("Moonrake failed to look at the print. That is a mistake in the app (NoClassDefFoundError).", runBlocking { graph.faults.messages.first() })
+    }
+
+    @Config(application = BrokenVaultApp::class)
+    @Test fun `if the watch itself breaks, a job finds out how the print ends`() {
+        graph.vault.write("0123456789abcdef")
+        printer.printing("bracket_v4.gcode", 0.5)
+        monitor()
+        watching()
+        end()
+        (app as BrokenVaultApp).broken = true
+        val again = monitor()
+        until("it has gone") { again.gone }
         assertNotNull(scheduler.getPendingJob(CheckJob.FOLLOW))
     }
 

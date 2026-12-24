@@ -14,6 +14,7 @@ import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionEvent
 import app.moonrake.core.session.SessionState
+import app.moonrake.core.sparing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -167,12 +168,14 @@ class LevelGuide(
             },
         )
         run = scope.launch {
-            try {
-                if (heatTo != null) warm(heatTo)
-                val m = probe(::show)
-                set(LevelState(LevelStep.Results, m, compare, emptySet(), Trends.of(compare, m, turned)))
-            } catch (e: Stopped) {
-                show(LevelStep.Failed(e.failure))
+            session.faults.sparing("follow the measurement", { show(LevelStep.Failed(LevelFailures.mistake)) }) {
+                try {
+                    if (heatTo != null) warm(heatTo)
+                    val m = probe(::show)
+                    set(LevelState(LevelStep.Results, m, compare, emptySet(), Trends.of(compare, m, turned)))
+                } catch (e: Stopped) {
+                    show(LevelStep.Failed(e.failure))
+                }
             }
         }
     }
@@ -300,6 +303,11 @@ object LevelFailures {
     val contradiction = LevelFailure(
         "Directions do not add up",
         "Klipper's turn directions do not match the heights and the screw thread in its config. They are not shown, so no knob gets turned the wrong way.",
+    )
+
+    val mistake = LevelFailure(
+        "Something went wrong in Moonrake",
+        "The printer may have carried on. Its numbers are not shown. Wait until it is still, then measure again.",
     )
 
     val superseded = LevelFailure(

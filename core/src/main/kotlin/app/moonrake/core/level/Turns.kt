@@ -56,7 +56,7 @@ data class Turns(val minutes: Int) {
         private val AND = mapOf(
             1 to "an eighth", 2 to "a quarter", 3 to "three eighths", 4 to "a half", 5 to "five eighths", 6 to "three quarters", 7 to "seven eighths",
         )
-        private val CLOCK = Regex("""^\s*(\d{1,3}):(\d{1,2})\s*$""")
+        private val CLOCK = Regex("""^\s*([0-9]{1,3}):([0-9]{1,2})\s*$""")
 
         /** Klipper rounds minutes on their own, so "00:60" is possible and means one full turn. Null when malformed. */
         fun parse(adjust: String): Turns? {

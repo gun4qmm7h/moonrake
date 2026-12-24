@@ -55,7 +55,7 @@ result and turns it into plain instructions.
 Moonrake needs Android 12 or later.
 
 ```
-adb install moonrake-1.0.0.apk
+adb install moonrake-1.0.1.apk
 ```
 
 On the first start, enter the printer's address, for example `192.168.1.20` or `printer.local`. For Tailscale, use the

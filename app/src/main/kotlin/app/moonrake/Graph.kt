@@ -30,13 +30,14 @@ import java.io.File
 /** The app's long-lived parts, put together by hand. */
 class Graph(context: Context, sealer: Sealer = KeystoreSealer(), timings: Timings = Timings(), val pace: Pace = Pace(), val client: OkHttpClient = Http.client()) {
     val context: Context = context.applicationContext
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val faults = FaultLog()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + faults.handler)
     val settings = SettingsStore(this.context.getSharedPreferences("settings", Context.MODE_PRIVATE))
     val vault = KeyVault(File(this.context.noBackupFilesDir, "api-key"), sealer)
     val connector = OkHttpConnector(client)
     private val clock = { SystemClock.elapsedRealtime() }
     val alerts = AlertCenter(this)
-    val session = PrinterSession(connector, scope, timings, clientVersion = BuildConfig.VERSION_NAME, now = clock)
+    val session = PrinterSession(connector, scope, timings, clientVersion = BuildConfig.VERSION_NAME, now = clock, faults = faults)
     val controls = Controls(session, scope, clock, alerts::noteOwn)
     val guide = LevelGuide(session, controls, scope, clock)
 

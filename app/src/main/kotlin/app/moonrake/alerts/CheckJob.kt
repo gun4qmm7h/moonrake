@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.getSystemService
+import app.moonrake.core.sparing
 import app.moonrake.data.Settings
 import app.moonrake.graph
 import kotlinx.coroutines.CoroutineScope
@@ -27,7 +28,7 @@ class CheckJob : JobService() {
     private var work: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        work = scope.launch { jobFinished(params, check(this@CheckJob, params.jobId)) }
+        work = scope.launch { jobFinished(params, graph.faults.sparing("check the print", { params.jobId == FOLLOW }) { check(this@CheckJob, params.jobId) }) }
         return true
     }
 

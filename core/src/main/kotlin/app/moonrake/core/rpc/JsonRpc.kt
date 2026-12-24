@@ -26,6 +26,9 @@ sealed class RpcException(message: String) : Exception(message) {
 
     /** Sent, but the link dropped or timed out before an answer. The printer may or may not have acted. */
     class NoAnswer(message: String = "The connection dropped before the printer answered.") : RpcException(message)
+
+    /** The answer came, but this app failed to read it. That is a mistake in the app. */
+    class NotUnderstood : RpcException("Moonrake cannot make sense of the printer's answer.")
 }
 
 /** A server push such as notify_status_update. */

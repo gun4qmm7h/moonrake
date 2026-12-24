@@ -96,7 +96,7 @@ object Commands {
             w == "M112" -> Caution.Stops
             w in RESTARTS -> Caution.Restarts
             print?.active == true -> Caution.WhilePrinting
-            w in MOVES || info?.macro(w)?.effects?.contains(Effect.Moves) == true -> Caution.Moves
+            w in MOVES || info?.macro(w)?.let { it.unread || Effect.Moves in it.effects } == true -> Caution.Moves
             else -> Caution.None
         }
     }

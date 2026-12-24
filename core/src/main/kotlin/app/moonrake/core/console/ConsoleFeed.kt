@@ -1,5 +1,6 @@
 package app.moonrake.core.console
 
+import app.moonrake.core.reading
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.Refresher
@@ -36,13 +37,19 @@ class ConsoleFeed(private val session: PrinterSession, scope: CoroutineScope) {
     init {
         scope.launch {
             session.events.collect { e ->
-                when (e) {
-                    is SessionEvent.Console -> change { log.add(e.text, e.sent) }
-                    is SessionEvent.ConsoleStore -> change({ it.copy(loaded = true, error = null) }) { log.load(e.store) }
-                    else -> Unit
+                try {
+                    session.faults.reading("read the console") { take(e) }
+                } catch (x: RpcException) {
+                    _state.update { it.copy(error = x.message) } // One line less. The next ones still count.
                 }
             }
         }
+    }
+
+    private fun take(e: SessionEvent) = when (e) {
+        is SessionEvent.Console -> change { log.add(e.text, e.sent) }
+        is SessionEvent.ConsoleStore -> change({ it.copy(loaded = true, error = null) }) { log.load(e.store) }
+        else -> Unit
     }
 
     private fun change(status: (ConsoleState) -> ConsoleState = { it }, edit: () -> Unit) = synchronized(log) {

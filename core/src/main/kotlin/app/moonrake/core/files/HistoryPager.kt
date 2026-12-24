@@ -1,5 +1,6 @@
 package app.moonrake.core.files
 
+import app.moonrake.core.reading
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.Refresher
@@ -46,15 +47,15 @@ class HistoryPager(private val session: PrinterSession, private val scope: Corou
     /** Another printer has been set up. */
     fun forget() { _state.value = HistoryState(); refresher.again() }
 
-    private suspend fun page(start: Int, size: Int = PAGE): List<HistoryJob> = History.jobs(
-        session.call("server.history.list", buildJsonObject { put("start", start); put("limit", size); put("order", "desc") }, SLOW),
-    )
+    private suspend fun page(start: Int, size: Int = PAGE): List<HistoryJob> = session.faults.reading("read the history") {
+        History.jobs(session.call("server.history.list", buildJsonObject { put("start", start); put("limit", size); put("order", "desc") }, SLOW))
+    }
 
     /** Reads as many prints as are here already, because a deleted file changes what can be done with the older ones too. */
     private suspend fun refresh(): Boolean = try {
         val size = maxOf(PAGE, _state.value.jobs.size)
         val jobs = page(0, size)
-        val totals = History.totals(session.call("server.history.totals"))
+        val totals = session.faults.reading("read the totals") { History.totals(session.call("server.history.totals")) }
         _state.update { HistoryState(jobs.distinctBy { j -> j.id }, totals, loaded = true, more = jobs.size >= size, loadingMore = it.loadingMore) }
         true
     } catch (e: RpcException) {

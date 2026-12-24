@@ -28,7 +28,7 @@ import javax.net.SocketFactory
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Why a connection could not be made or was lost, in terms a person can act on. */
+/** Why a connection could not be made or was lost, in terms a person can act on. [Other] is a mistake in this app. */
 enum class LinkError {
     Timeout, Refused, UnknownHost, NoRoute, Unauthorized, NotMoonraker, Busy, Tls, Closed, Quiet, Other;
 
@@ -129,6 +129,10 @@ class OkHttpConnector(client: OkHttpClient = Http.client()) : Connector {
             val listener = Listener(cont, onText, onClosed)
             val ws = try {
                 sockets.newWebSocket(Http.request(url, apiKey).build(), listener)
+            } catch (_: IllegalArgumentException) {
+                // The key has a character in it that no header can carry, such as an invisible one that was pasted along.
+                cont.resumeWithException(ConnectRejected(LinkError.Unauthorized, "The API key cannot be sent"))
+                return@suspendCancellableCoroutine
             } catch (e: Exception) {
                 cont.resumeWithException(ConnectRejected(LinkError.of(e), e.message.orEmpty()))
                 return@suspendCancellableCoroutine

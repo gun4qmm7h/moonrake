@@ -9,6 +9,7 @@ import app.moonrake.core.level.MeshGuide
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionState
+import app.moonrake.core.sparing
 import app.moonrake.data.Settings
 import app.moonrake.data.SettingsStore
 import app.moonrake.ui.console.ConsoleModel
@@ -17,12 +18,12 @@ import app.moonrake.ui.history.HistoryModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +62,7 @@ class AppModel(val graph: Graph) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Short notes for the bar at the bottom of the screen. */
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    val messages: Flow<String> = merge(_messages, graph.faults.messages)
 
     fun say(text: String) { _messages.tryEmit(text) }
 
@@ -73,7 +74,11 @@ class AppModel(val graph: Graph) {
     fun act(key: String?, then: (Outcome) -> Unit = {}, block: suspend () -> Outcome) {
         if (key != null && !claim(key)) return
         scope.launch {
-            val o = try { block() } finally { if (key != null) _pending.update { it - key } }
+            val o = try {
+                graph.faults.sparing("do that", { Outcome.Unsure("Something went wrong in Moonrake. Check the printer before trying again.") }) { block() }
+            } finally {
+                if (key != null) _pending.update { it - key }
+            }
             o.text?.let(::say)
             withContext(Dispatchers.Main) { then(o) }
         }

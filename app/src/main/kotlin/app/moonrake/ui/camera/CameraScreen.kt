@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import app.moonrake.core.camera.Webcam
 import app.moonrake.core.camera.Webcams
+import app.moonrake.core.reading
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.SessionEvent
 import app.moonrake.ui.Ui
@@ -55,7 +56,7 @@ fun CameraScreen(ui: Ui) {
         if (!state.online) return@LaunchedEffect
         suspend fun load() {
             val at = ui.model.session.endpoint ?: return
-            cams = try { Webcams.read(ui.model.session.call("server.webcams.list"), at) } catch (_: RpcException) { cams ?: emptyList() }
+            cams = try { ui.model.session.faults.reading("read the list of cameras") { Webcams.read(ui.model.session.call("server.webcams.list"), at) } } catch (_: RpcException) { cams ?: emptyList() }
         }
         load()
         ui.model.session.events.collect { if (it is SessionEvent.WebcamsChanged) load() }

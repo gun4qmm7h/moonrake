@@ -15,8 +15,8 @@ sealed interface Link {
     data object Off : Link
     data object Connecting : Link
 
-    /** Trying again at [retryAt] (session clock). */
-    data class Waiting(val error: LinkError, val retryAt: Long, val attempt: Int) : Link
+    /** Trying again at [retryAt] (session clock). [fault] names what went wrong inside the app, if that was the reason. */
+    data class Waiting(val error: LinkError, val retryAt: Long, val attempt: Int, val fault: String? = null) : Link
     data class Online(val since: Long) : Link
 }
 

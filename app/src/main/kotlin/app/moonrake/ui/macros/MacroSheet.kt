@@ -58,6 +58,7 @@ fun MacroSheet(ui: Ui, macro: Macro, values: SnapshotStateMap<String, String>, s
                 status.print.state == PrintState.Paused -> Hint(Glyphs.Warning, "This would run while the print is paused.")
                 status.busy -> Hint(Glyphs.Info, "This runs once the printer is no longer busy.")
             }
+            if (macro.unread) Hint(Glyphs.Warning, "Moonrake failed to read this macro. It may move the printer or heat it up.")
             if (Effect.Moves in macro.effects) Hint(Glyphs.Move, "Moves the printer. Keep your hands clear.")
             if (Effect.Heats in macro.effects) Hint(Glyphs.Heat, "Heats up.")
         }

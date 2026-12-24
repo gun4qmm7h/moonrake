@@ -1,5 +1,6 @@
 package app.moonrake.core.model
 
+import app.moonrake.core.Faults
 import app.moonrake.core.macros.Macro
 import app.moonrake.core.macros.Macros
 import kotlinx.serialization.json.JsonElement
@@ -49,7 +50,7 @@ data class PrinterInfo(
         private val PROBES = listOf("bltouch", "probe", "smart_effector", "scanner", "cartographer", "beacon")
         private val PROBE_PREFIXES = listOf("probe_eddy_current ", "probe_eddy_ng ")
 
-        fun read(objects: Collection<String>, settings: JsonObject, commands: Map<String, String>): PrinterInfo {
+        fun read(objects: Collection<String>, settings: JsonObject, commands: Map<String, String>, faults: Faults = Faults.None): PrinterInfo {
             val extruder = settings.obj("extruder")
             val printer = settings.obj("printer")
             val probe = PROBES.firstOrNull { settings.obj(it)?.num("x_offset") != null }
@@ -70,7 +71,7 @@ data class PrinterInfo(
                 screws = screws(settings.obj("screws_tilt_adjust")),
                 meshConfig = settings.obj("bed_mesh")?.let { mesh(it) },
                 idleTimeout = settings.obj("idle_timeout")?.num("timeout"),
-                macros = Macros.read(objects, settings, commands),
+                macros = Macros.read(objects, settings, commands, faults),
             )
         }
 

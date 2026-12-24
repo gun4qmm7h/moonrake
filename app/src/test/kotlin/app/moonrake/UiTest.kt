@@ -75,8 +75,9 @@ object TestSealer : Sealer {
 
 open class TestApp : MoonrakeApp() {
     protected open val pace = Pace(refreshMs = 400, retryMs = 50)
+    protected open val sealer: Sealer = TestSealer
     override fun createGraph() = Graph(
-        this, TestSealer, pace = pace,
+        this, sealer, pace = pace,
         client = Http.client(connectMs = 1_500, readMs = 5_000).newBuilder().socketFactory(LoopbackOnly).build(),
     )
 }

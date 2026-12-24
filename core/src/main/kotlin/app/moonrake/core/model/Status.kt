@@ -1,5 +1,7 @@
 package app.moonrake.core.model
 
+import app.moonrake.core.Faults
+import app.moonrake.core.sparing
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -121,7 +123,7 @@ data class Status(
  * Holds Klipper's status objects and merges updates into them. Moonraker sends only fields that changed, each with its
  * complete new value, so merging is one level deep: replace the named fields and keep the rest.
  */
-class StatusTree {
+class StatusTree(private val faults: Faults = Faults.None) {
     private var tree: Map<String, JsonObject> = emptyMap()
     var status: Status = Status()
         private set
@@ -143,7 +145,11 @@ class StatusTree {
         }
         tree = next
         var s = status
-        for (name in changed) s = read(s, name, next.getValue(name))
+        for (name in changed) {
+            val fields = next.getValue(name)
+            // Without a vital part there is no status at all: what it said before may be over, and a guess could allow what must not be.
+            s = if (name in VITAL) read(s, name, fields) else faults.sparing("read the printer's $name", { without(s, name) }) { read(s, name, fields) }
+        }
         status = s
         return s
     }
@@ -188,7 +194,21 @@ class StatusTree {
         else -> s
     }
 
+    /** As if the printer did not report [name]. What it said before may not be true any more. */
+    private fun without(s: Status, name: String): Status = when (name) {
+        "gcode_move" -> s.copy(move = GcodeMove())
+        "motion_report" -> s.copy(livePosition = emptyList())
+        "fan" -> s.copy(fan = null)
+        "exclude_object" -> s.copy(exclude = ExcludeObjects())
+        "bed_mesh" -> s.copy(mesh = MeshStatus())
+        "screws_tilt_adjust" -> s.copy(screws = ScrewsStatus())
+        "configfile" -> s.copy(saveConfigPending = false, unsavedSections = null)
+        else -> s.copy(heaters = s.heaters - name, sensors = s.sensors.filter { it.key != name })
+    }
+
     companion object {
+        /** The rules about what may be sent, and the progress, rest on these. */
+        private val VITAL = setOf("webhooks", "print_stats", "virtual_sdcard", "toolhead", "idle_timeout")
         private val EXTRUDER = Regex("extruder[0-9]+")
 
         fun printStats(o: JsonObject): PrintStats {

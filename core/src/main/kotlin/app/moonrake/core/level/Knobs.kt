@@ -112,7 +112,7 @@ object Knobs {
     // Klipper prints, for the reference:  "front left (base) : x=73.0, y=38.5, z=2.48750"
     // and for the others:                 "back left : x=73.0, y=208.5, z=2.36000 : adjust CW 00:11"
     private val LINE = Regex(
-        """^(?://\s*)?(.+?)( \(base\))? : x=(-?[\d.]+), y=(-?[\d.]+), z=(-?[\d.]+)(?: : adjust (CW|CCW) (\d+:\d+))?\s*$""",
+        """^(?://\s*)?(.+?)( \(base\))? : x=(-?[0-9.]+), y=(-?[0-9.]+), z=(-?[0-9.]+)(?: : adjust (CW|CCW) ([0-9]+:[0-9]+))?\s*$""",
     )
 
     /** Fallback for Klipper versions without the structured results: reads the console lines of this run only. */
@@ -133,7 +133,7 @@ object Knobs {
         return out
     }
 
-    private val PROBED = Regex("""^(?://\s*)?probe:? at (-?[\d.]+),(-?[\d.]+) (?:is|bed will contact at) z=""")
+    private val PROBED = Regex("""^(?://\s*)?probe:? at (-?[0-9.]+),(-?[0-9.]+) (?:is|bed will contact at) z=""")
 
     /** The spot a probe report belongs to, or null for any other line. Several samples at one spot count once. */
     fun probedAt(line: String): String? = PROBED.find(line.trim())?.let { it.groupValues[1] + "," + it.groupValues[2] }

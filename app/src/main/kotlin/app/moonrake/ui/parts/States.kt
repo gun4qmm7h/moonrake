@@ -74,6 +74,7 @@ object LinkText {
         Link.Connecting -> LinkWords("Connecting", address, "Connecting", "One moment", calm = true)
         is Link.Waiting -> when {
             l.error == LinkError.Unauthorized -> LinkWords("API key needed", why(l.error, address), "Locked", "API key needed")
+            l.error == LinkError.Other -> LinkWords("Something went wrong", why(l.error, address) + l.fault?.let { " ($it)" }.orEmpty(), "Error", "Trying again")
             blocked -> LinkWords("Access is off", "Android keeps Moonrake from reaching devices on your network. Allow it, and the printer can be found at $address.", "Offline", "Access is off")
             else -> LinkWords("Offline", why(l.error, address), "Offline", "Trying again")
         }
@@ -99,7 +100,8 @@ object LinkText {
         LinkError.NotMoonraker -> "Something answers at $address, but it is not Moonraker. Check the port."
         LinkError.Busy -> "Moonraker at $address is not ready yet."
         LinkError.Tls -> "The secure connection to $address failed."
-        LinkError.Closed, LinkError.Quiet, LinkError.Other -> "The connection to $address was lost."
+        LinkError.Closed, LinkError.Quiet -> "The connection to $address was lost."
+        LinkError.Other -> "Moonrake cannot use the connection to $address. That is a mistake in the app, not in the printer. It keeps trying."
     }
 }
 

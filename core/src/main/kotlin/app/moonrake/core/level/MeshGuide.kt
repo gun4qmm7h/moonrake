@@ -5,6 +5,7 @@ import app.moonrake.core.control.Controls
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionEvent
+import app.moonrake.core.sparing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -74,7 +75,7 @@ class MeshGuide(
         show(if (s.status?.toolhead?.allHomed == true) MeshStep.Probing(0, total) else MeshStep.Homing)
         run?.cancel()
         run = scope.launch {
-            val outcome = follow(total, ::show)
+            val outcome = session.faults.sparing("follow the measurement", { return@launch show(MeshStep.Failed(LevelFailures.mistake)) }) { follow(total, ::show) }
             // The answer can be here a moment before the status with the new mesh.
             if (outcome.ok) withTimeoutOrNull(3_000) { session.state.first { !it.live || it.status?.mesh?.loaded == true } }
             show(

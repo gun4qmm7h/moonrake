@@ -43,7 +43,7 @@ object Parts {
     private val NUMBER = Regex("[0-9]+")
 
     // PrusaSlicer and OrcaSlicer: "bracket.stl_id_0_copy_1", with "bracket.stl" for a single one in others.
-    private val COPY = Regex("""[ _]+id[ _]*\d+([ _]+copy[ _]*\d+)?$""")
+    private val COPY = Regex("""[ _]+id[ _]*[0-9]+([ _]+copy[ _]*[0-9]+)?$""")
     private val FILE = Regex("""\.(stl|3mf|step|stp|obj|amf|ply)$""")
 
     /** Klipper turns names into capitals. "BRACKET_V4.STL_ID_0_COPY_0" becomes "Bracket v4". */

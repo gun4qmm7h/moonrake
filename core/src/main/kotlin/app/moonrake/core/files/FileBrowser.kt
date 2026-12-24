@@ -1,6 +1,7 @@
 package app.moonrake.core.files
 
 import app.moonrake.core.model.obj
+import app.moonrake.core.reading
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.Refresher
@@ -79,11 +80,13 @@ class FileBrowser(private val session: PrinterSession, scope: CoroutineScope) {
 
     private suspend fun read(view: View): Boolean = try {
         if (view.folder == null) {
-            val all = Files.all(session.call("server.files.list", buildJsonObject { put("root", Files.ROOT) }, SLOW))
+            val all = session.faults.reading("read the list of files") { Files.all(session.call("server.files.list", buildJsonObject { put("root", Files.ROOT) }, SLOW)) }
             known.update { it.copy(all = all, error = if (it.view == view) null else it.error) }
         } else {
             val path = if (view.folder.isEmpty()) Files.ROOT else "${Files.ROOT}/${view.folder}"
-            val listing = Files.listing(session.call("server.files.get_directory", buildJsonObject { put("path", path); put("extended", true) }, SLOW), view.folder)
+            val listing = session.faults.reading("read the folder") {
+                Files.listing(session.call("server.files.get_directory", buildJsonObject { put("path", path); put("extended", true) }, SLOW), view.folder)
+            }
             known.update { k ->
                 val keep = (k.listings - view.folder).entries.toList().takeLast(FOLDERS - 1).associate { it.key to it.value }
                 k.copy(listings = keep + (view.folder to listing), error = if (k.view == view) null else k.error)
@@ -124,7 +127,7 @@ class FileBrowser(private val session: PrinterSession, scope: CoroutineScope) {
         synchronized(details) { details[key] }?.let { return it }
         return gate.withPermit {
             val found = try {
-                session.call("server.files.metadata", buildJsonObject { put("filename", file.path) }).obj()?.let { Files.meta(it, file.path) }
+                session.faults.reading("read the slicer's data") { session.call("server.files.metadata", buildJsonObject { put("filename", file.path) }).obj()?.let { Files.meta(it, file.path) } }
             } catch (_: RpcException.Refused) {
                 null // Never scanned, or deleted in the meantime.
             } catch (_: RpcException) {

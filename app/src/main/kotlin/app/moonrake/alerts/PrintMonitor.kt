@@ -20,6 +20,7 @@ import androidx.core.content.getSystemService
 import app.moonrake.core.alerts.Look
 import app.moonrake.core.session.QuietWatch
 import app.moonrake.core.session.Target
+import app.moonrake.core.sparing
 import app.moonrake.graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,7 +110,8 @@ class PrintMonitor : Service() {
             work = scope.launch {
                 do {
                     again = false
-                    withContext(Dispatchers.Default) { watch() }
+                    // If this goes wrong, a job still finds out how the print ends.
+                    graph.faults.sparing("watch the print", { CheckJob.follow(this@PrintMonitor) }) { withContext(Dispatchers.Default) { watch() } }
                 } while (again)
                 ServiceCompat.stopForeground(this@PrintMonitor, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf(lastStart)
@@ -199,7 +201,7 @@ class PrintMonitor : Service() {
             var tries = 0
             while (true) {
                 val began = SystemClock.elapsedRealtime()
-                val r = launch { QuietWatch(graph.connector, target).run(::ring) { up.value = it } }
+                val r = launch { graph.faults.sparing("listen to the printer", { }) { QuietWatch(graph.connector, target).run(::ring) { up.value = it }; Unit } }
                 run = r
                 r.join()
                 up.value = null

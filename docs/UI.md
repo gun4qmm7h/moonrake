@@ -24,6 +24,12 @@ fun MoveScreen(ui: Ui) {
 model next to it (`FilesModel`, `ConsoleModel`, `HistoryModel`), created in `AppModel` and living as long as the app.
 For reading: `ui.model.session.call("server.files.list", params)` in `ui.model.scope`; it throws `RpcException`.
 
+**Mistakes in the app** must not end it. Read answers inside `session.faults.reading("read the ...") { ... }`, which turns a failure
+to do so into an `RpcException` that the screen shows, and use `sparing` where something can take the place of what failed.
+Whatever else goes wrong in `ui.model.scope` is shown at the bottom of the screen. Patterns are written out as `Regex("...")`,
+with a backslash before every literal brace and bracket: Android's engine is stricter than the one that runs the tests, and
+`PatternsTest` reads them all.
+
 **Actions** go through `Controls`, never through G-code written in a screen.
 
 ```kotlin

@@ -1,5 +1,6 @@
 package app.moonrake.core.session
 
+import app.moonrake.core.Faults
 import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.files.Files
 import app.moonrake.core.model.PrintState
@@ -12,6 +13,8 @@ import app.moonrake.core.model.obj
 import app.moonrake.core.model.str
 import app.moonrake.core.net.Endpoint
 import app.moonrake.core.print.Progress
+import app.moonrake.core.reading
+import app.moonrake.core.root
 import app.moonrake.core.rpc.Connector
 import app.moonrake.core.rpc.LinkError
 import app.moonrake.core.rpc.Notification
@@ -51,6 +54,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 
 /** Where to connect. */
@@ -77,6 +81,8 @@ class PrinterSession(
     private val clientVersion: String = "1.0",
     /** Milliseconds that keep counting while the phone sleeps. On Android: SystemClock.elapsedRealtime(). */
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Told about mistakes in the code. None of them ends the session. */
+    val faults: Faults = Faults.None,
 ) {
     private val _state = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = _state.asStateFlow()
@@ -140,20 +146,24 @@ class PrinterSession(
         while (true) {
             _state.update { SessionState(link = Link.Connecting, lastSeen = it.lastSeen) }
             openedAt = null
+            var fault: String? = null
             val error = try {
                 runConnection(t)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                // Even a mistake in this code must not end the reconnecting, or the last values would stay on the screen.
-                LinkError.of(e)
+            } catch (e: Throwable) {
+                // Even a mistake in this code must not end the reconnecting, or the last values would stay on the screen. Not
+                // only exceptions: code that Android cannot load or set up fails with an error, which would end the app.
+                faults.note("use the connection", e)
+                fault = e.root
+                LinkError.Other
             }
             // A link that held for a while earns a quick retry.
             if (openedAt?.let { now() - it >= timings.stable } == true) attempt = 0
             val wait = backoff.delay(attempt)
             attempt++
             while (kick.tryReceive().isSuccess) Unit
-            _state.update { SessionState(link = Link.Waiting(error, now() + wait, attempt), lastSeen = it.lastSeen) }
+            _state.update { SessionState(link = Link.Waiting(error, now() + wait, attempt, fault), lastSeen = it.lastSeen) }
             if (withTimeoutOrNull(wait) { kick.receive() } != null) attempt = attempt.coerceAtMost(2)
         }
     }
@@ -172,9 +182,7 @@ class PrinterSession(
                 coroutineContext.cancelChildren()
                 why
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             return LinkError.of(e)
         } finally {
             open = null
@@ -188,7 +196,7 @@ class PrinterSession(
         val ended = CompletableDeferred<LinkError>()
         val resync = Channel<Unit>(Channel.CONFLATED)
         private val lastFrame = AtomicLong(now())
-        private val tree = StatusTree()
+        private val tree = StatusTree(faults)
         private val since = now()
         @Volatile private var following = false
         private var metaJob: Job? = null
@@ -199,9 +207,13 @@ class PrinterSession(
 
         val quietFor: Long get() = now() - lastFrame.get()
 
-        fun onText(text: String) {
+        fun onText(text: String) = try {
             lastFrame.set(now())
             rpc.onFrame(text)
+        } catch (e: Throwable) {
+            // This is the network's thread, where nobody would hear of it. So the connection ends with it.
+            ended.completeExceptionally(e)
+            Unit
         }
 
         fun shut() {
@@ -304,7 +316,7 @@ class PrinterSession(
             } catch (_: RpcException.Refused) {
                 emptyMap()
             }
-            return PrinterInfo.read(objects, settings, help)
+            return PrinterInfo.read(objects, settings, help, faults)
         }
 
         private fun onPush(n: Notification) {
@@ -347,7 +359,7 @@ class PrinterSession(
             if (file.isEmpty()) return
             metaJob = scope.launch {
                 val meta = try {
-                    rpc.call("server.files.metadata", buildJsonObject { put("filename", file) }, timings.call).obj()?.let { Files.meta(it, file) }
+                    faults.reading("read the slicer's data") { rpc.call("server.files.metadata", buildJsonObject { put("filename", file) }, timings.call).obj()?.let { Files.meta(it, file) } }
                 } catch (_: RpcException) {
                     null // Deleted or never scanned. Progress then falls back to the plain file position.
                 }
