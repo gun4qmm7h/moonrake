@@ -12,6 +12,7 @@ import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionEvent
+import app.moonrake.core.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -19,9 +20,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -70,19 +69,35 @@ class LevelGuide(
 ) {
     private val _state = MutableStateFlow(LevelState())
     val state: StateFlow<LevelState> = _state.asStateFlow()
+
+    /** Guards everything below and every change of [_state]. The screen and the connection come from different threads. */
+    private val lock = Any()
     private var run: Job? = null
 
     /** Marks the current run. A cancelled one may still be finishing and must not write any more. */
-    @Volatile private var ticket = Any()
+    private var ticket = Any()
+
+    /** The running print has cleared the readings already. */
+    private var printNoted = false
 
     init {
-        // Once something has been printed, earlier knob readings are history.
-        scope.launch {
-            session.state.map { it.status?.print?.state?.active == true }.distinctUntilChanged().collect { if (it) reset() }
-        }
+        scope.launch { session.state.collect { notePrint(it) } }
     }
 
-    fun reset() {
+    /**
+     * Once something is printing, earlier knob readings are history. The connection reports that on another thread, so it
+     * could arrive after a tap on "Measure" and wipe the refusal off the screen. That is why [measure] looks first, and
+     * the report that follows finds the work done.
+     */
+    private fun notePrint(s: SessionState) = synchronized(lock) {
+        val active = s.status?.print?.state?.active ?: return@synchronized
+        if (active && !printNoted) clear()
+        printNoted = active
+    }
+
+    fun reset() = synchronized(lock) { clear() }
+
+    private fun clear() {
         stop()
         _state.value = LevelState()
     }
@@ -92,33 +107,36 @@ class LevelGuide(
         run?.cancel()
     }
 
-    fun toggle(key: String) = _state.update { s ->
+    fun toggle(key: String) = synchronized(lock) {
+        val s = _state.value
         val knob = s.current?.knobs?.firstOrNull { it.key == key }
-        if (s.step != LevelStep.Results || knob == null || knob.isBase) s
-        else s.copy(turned = if (key in s.turned) s.turned - key else s.turned + key)
+        if (s.step != LevelStep.Results || knob == null || knob.isBase) return@synchronized
+        _state.value = s.copy(turned = if (key in s.turned) s.turned - key else s.turned + key)
     }
 
     /** Gives up waiting for the bed. The heater stays as it is. */
-    fun stopHeating() {
-        if (_state.value.step !is LevelStep.Heating) return
+    fun stopHeating() = synchronized(lock) {
+        if (_state.value.step !is LevelStep.Heating) return@synchronized
         stop()
-        _state.update { it.copy(step = LevelStep.Prepare) }
+        _state.value = _state.value.copy(step = LevelStep.Prepare)
     }
 
     /**
      * Homes if needed and probes every screw. Call only after the user has confirmed: this moves the printer.
      * [heatTo] warms the bed first and waits for it.
      */
-    fun measure(heatTo: Double? = null) {
+    fun measure(heatTo: Double? = null) = synchronized(lock) {
+        val s = session.state.value
+        notePrint(s)
         val before = _state.value
-        if (before.running) return
+        if (before.running) return@synchronized
         val compare = before.current ?: before.previous
         val turned = before.turned
-        val mine = Any().also { ticket = it }
-        fun set(next: LevelState) = _state.update { if (ticket === mine) next else it }
+        val mine = Any()
+        ticket = mine
+        fun set(next: LevelState) = synchronized(lock) { if (ticket === mine) _state.value = next }
         fun show(step: LevelStep) = set(LevelState(step, null, compare, turned))
         // At once, so the old numbers are gone from the screen before anything moves.
-        val s = session.state.value
         show(
             when {
                 heatTo != null -> LevelStep.Heating(heatTo)

@@ -1,11 +1,17 @@
 package app.moonrake.core
 
 import app.moonrake.core.level.Direction
+import app.moonrake.core.level.LevelGuide
 import app.moonrake.core.level.LevelState
 import app.moonrake.core.level.LevelStep
 import app.moonrake.core.level.LevelText
 import app.moonrake.core.level.Trend
 import app.moonrake.core.model.PrintState
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -16,7 +22,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.CopyOnWriteArrayList
 
 class LevelGuideTest {
     private suspend fun Rig.level(what: String, test: (LevelState) -> Boolean): LevelState = try {
@@ -174,7 +179,6 @@ class LevelGuideTest {
         guide.measure(heatTo = 90.0)
         level("heating") { it.step is LevelStep.Heating }
         until("the target") { it.status?.bed?.target == 90.0 }
-        delay(100)
         printer.bedTarget = 0.0
         assertEquals("Heating was stopped", failure(level("the stop") { it.step is LevelStep.Failed }).title)
         assertFalse(printer.lines.any { it == "G28" })
@@ -184,7 +188,6 @@ class LevelGuideTest {
         live()
         printer.printing("bracket_v4.gcode", 0.3)
         until("printing") { it.status?.print?.state == PrintState.Printing }
-        delay(200) // The starting print resets the guide first.
         guide.measure()
         val s = level("the refusal") { it.step is LevelStep.Failed }
         assertEquals("Not while a print is running.", failure(s).advice)
@@ -194,6 +197,27 @@ class LevelGuideTest {
         guide.reset()
         guide.measure()
         level("the refusal while paused") { it.step is LevelStep.Failed }
+        assertEquals(emptyList<String>(), printer.lines.toList())
+    }
+
+    /** Runs coroutines only when told to, so that the order of events is fixed. */
+    private class ByHand : CoroutineDispatcher() {
+        private val waiting = ConcurrentLinkedQueue<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        fun run() { while (true) (waiting.poll() ?: return).run() }
+    }
+
+    @Test fun `a tap in the very moment a print starts is still answered with the refusal`() = Rig(pace = 10.0).run {
+        live()
+        val hand = ByHand()
+        val slow = LevelGuide(session, controls, CoroutineScope(hand), now)
+        hand.run()
+        printer.printing("bracket_v4.gcode", 0.3)
+        until("printing") { it.status?.print?.state == PrintState.Printing }
+        // The connection knows about the print, but the guide has not been told yet.
+        slow.measure()
+        hand.run()
+        assertEquals("Not while a print is running.", failure(slow.state.value).advice)
         assertEquals(emptyList<String>(), printer.lines.toList())
     }
 
