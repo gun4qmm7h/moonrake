@@ -49,6 +49,12 @@ class MockMoonraker(
     /** Keeps connections open but neither reads nor answers, like Wi-Fi that has silently gone. */
     @Volatile var muted = false
     @Volatile var camera = MockCamera.Broken
+
+    /** Methods this Moonraker does not know, for example because a section is missing in its config. */
+    @Volatile var missing: Set<String> = emptySet()
+
+    /** Answers by method that replace the usual ones, for printers that are set up differently. */
+    val canned = java.util.concurrent.ConcurrentHashMap<String, Any>()
     @Volatile private var ticks = 0
 
     val sockets: Int get() = clients.count { !it.bridge && !it.frozen }
@@ -58,7 +64,8 @@ class MockMoonraker(
     val pushesToBridges = java.util.concurrent.atomic.AtomicInteger()
 
     init {
-        printer.onResponse = { text -> synchronized(log) { log.addLast(entry(text, "response")); trim() }; broadcast("notify_gcode_response", js(listOf(text))) }
+        // In one piece, like the single-threaded original: a line is either in the store that a client reads or sent to it after that.
+        printer.onResponse = { text -> synchronized(log) { log.addLast(entry(text, "response")); trim(); broadcast("notify_gcode_response", js(listOf(text))) } }
         printer.onKlippy = { k ->
             broadcast("notify_klippy_$k", null)
             // Klipper's socket closes with Klipper.
@@ -218,6 +225,8 @@ class MockMoonraker(
     private fun handle(method: String, p: JsonObject, c: Client?, reply: (Result<JsonElement>) -> Unit) {
         fun text(k: String) = (p[k] as? JsonPrimitive)?.contentOrNull
         fun run(script: String) = printer.script(script) { e -> reply(if (e == null) ok("ok") else Result.failure(e)) }
+        if (method in missing) return reply(Result.failure(NotFound("Method not found")))
+        canned[method]?.let { return reply(ok(it)) }
         val klipper = method.startsWith("printer.") && method != "printer.info" && !method.endsWith("restart")
         if (klipper && printer.klippy == "disconnected") return reply(Result.failure(KlippyGone()))
         if (klipper && printer.klippy == "error" && method.startsWith("printer.objects")) return reply(Result.failure(GcodeError(printer.klippyMessage)))
@@ -241,7 +250,7 @@ class MockMoonraker(
             "printer.emergency_stop" -> { printer.shutdown("Shutdown due to webhooks request"); reply(ok("ok")) }
             "printer.restart", "printer.firmware_restart" -> { printer.restart(); reply(ok("ok")) }
             "machine.services.restart" -> { if (text("service") == "klipper") printer.restart(); reply(ok("ok")) }
-            "server.gcode_store" -> reply(ok(mapOf("gcode_store" to synchronized(log) { log.toList() })))
+            "server.gcode_store" -> synchronized(log) { reply(ok(mapOf("gcode_store" to log.takeLast(text("count")?.toIntOrNull() ?: 1000)))) }
             "server.webcams.list" -> reply(ok(mapOf("webcams" to listOf(webcam()))))
             "server.history.list" -> {
                 val limit = text("limit")?.toIntOrNull() ?: 50
@@ -261,7 +270,8 @@ class MockMoonraker(
                 reply(
                     ok(
                         mapOf(
-                            "dirs" to (if (dir.isEmpty()) printer.folders.map { mapOf("dirname" to it, "modified" to 1_797_000_000.0, "size" to 4096) } + mapOf("dirname" to ".thumbs", "modified" to 1.0, "size" to 4096) else emptyList()),
+                            "dirs" to printer.folders.filter { it.substringBeforeLast('/', "") == dir }.map { mapOf("dirname" to it.substringAfterLast('/'), "modified" to 1_797_000_000.0, "size" to 4096) } +
+                                mapOf("dirname" to ".thumbs", "modified" to 1.0, "size" to 4096),
                             "files" to printer.files.filter { it.path.substringBeforeLast('/', "") == dir }.map { f ->
                                 mapOf("filename" to f.path.substringAfterLast('/'), "modified" to f.modified, "size" to f.size, "permissions" to "rw") + if (extended) printer.metaJson(f) else emptyMap()
                             },

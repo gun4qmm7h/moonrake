@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -73,27 +74,54 @@ fun Field(
 ) = Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
     if (showLabel) Text(label, style = Type.Label)
     val source = remember { MutableInteractionSource() }
-    val focused by source.collectIsFocusedAsState()
     BasicTextField(
         value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = style, singleLine = true, keyboardOptions = keyboard, keyboardActions = actions,
         visualTransformation = visual, interactionSource = source, cursorBrush = SolidColor(Ink.Silver),
-        decorationBox = { inner ->
-            Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(Ink.Raised)
-                    .border(1.dp, if (error != null) Ink.Red else if (focused) Ink.Dim else Color.Transparent, RoundedCornerShape(16.dp))
-                    .heightIn(min = 52.dp).padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = Ink.Dim)
-                Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    if (value.isEmpty()) Text(placeholder, style = style, color = Ink.Dim, maxLines = 1)
-                    inner()
-                }
-                if (trailing != null) trailing()
-            }
-        },
+        decorationBox = { FieldFrame(it, source, value.isEmpty(), placeholder, icon, error != null, style, trailing) },
     )
     if (error != null) Text(error, style = Type.Small, color = Ink.Red)
+}
+
+/** The same without a visible label, for when the screen also decides where the cursor is. */
+@Composable
+fun Field(
+    value: TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    style: TextStyle = Type.Body,
+    keyboard: KeyboardOptions = KeyboardOptions.Default,
+    actions: KeyboardActions = KeyboardActions.Default,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val source = remember { MutableInteractionSource() }
+    BasicTextField(
+        value, onChange, modifier.fillMaxWidth().semantics { contentDescription = label }, textStyle = style, singleLine = true, keyboardOptions = keyboard, keyboardActions = actions,
+        interactionSource = source, cursorBrush = SolidColor(Ink.Silver),
+        decorationBox = { FieldFrame(it, source, value.text.isEmpty(), placeholder, null, false, style, trailing) },
+    )
+}
+
+/** Everything around the text itself. */
+@Composable
+private fun FieldFrame(
+    text: @Composable () -> Unit, source: MutableInteractionSource, empty: Boolean, placeholder: String, icon: ImageVector?, wrong: Boolean, style: TextStyle, trailing: (@Composable () -> Unit)?,
+) {
+    val focused by source.collectIsFocusedAsState()
+    Row(
+        Modifier.clip(RoundedCornerShape(16.dp)).background(Ink.Raised)
+            .border(1.dp, if (wrong) Ink.Red else if (focused) Ink.Dim else Color.Transparent, RoundedCornerShape(16.dp))
+            .heightIn(min = 52.dp).padding(start = 16.dp, end = if (trailing == null) 16.dp else 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(20.dp), tint = Ink.Dim)
+        Box(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            if (empty) Text(placeholder, style = style, color = Ink.Dim, maxLines = 1)
+            text()
+        }
+        if (trailing != null) trailing()
+    }
 }
 
 /** One of a few options, for example the step size. */

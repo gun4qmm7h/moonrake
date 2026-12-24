@@ -1,5 +1,6 @@
 package app.moonrake.core.control
 
+import app.moonrake.core.macros.Effect
 import app.moonrake.core.model.PrintState
 import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
@@ -68,20 +69,30 @@ object Commands {
     )
     private val RESTARTS = setOf("RESTART", "FIRMWARE_RESTART", "SAVE_CONFIG")
 
-    /** First word of the line without a line number such as N10. */
-    fun word(line: String): String =
-        line.trim().split(Regex("\\s+")).let { w -> if (w.size > 1 && Regex("[Nn][0-9]+").matches(w[0])) w[1] else w[0] }.uppercase()
+    private val WORD = Regex("""^(?:N[0-9]+\s*)?([A-Z_]+[0-9.]*)""")
 
-    fun isEmergencyStop(line: String): Boolean = word(line).let { it == "M112" }
+    /**
+     * The command in a line, read the way Klipper does it: a comment, a line number such as N10 and a checksum do not
+     * count, and nothing needs to separate a G or M number from what follows. "n5m112*33 ;now" is M112.
+     */
+    fun word(line: String): String {
+        val t = line.substringBefore(';').trim().uppercase()
+        return WORD.find(t)?.groupValues?.get(1) ?: t
+    }
 
-    fun caution(line: String, print: PrintState?): Caution {
-        // "G1X10" is valid too, so split a G or M number from what follows it.
-        val w = word(line).let { Regex("^([GM][0-9]+)(?:[A-Z].*)?$").find(it)?.groupValues?.get(1) ?: it }
+    fun isEmergencyStop(line: String): Boolean = word(line) == "M112"
+
+    /** True for a command [word] that is known to move the printer. Macros can hide more, see [app.moonrake.core.macros.Macro.effects]. */
+    fun moves(word: String): Boolean = word in MOVES
+
+    /** With [info] it also knows which of the printer's macros move it. */
+    fun caution(line: String, print: PrintState?, info: PrinterInfo? = null): Caution {
+        val w = word(line)
         return when {
             w == "M112" -> Caution.Stops
             w in RESTARTS -> Caution.Restarts
             print?.active == true -> Caution.WhilePrinting
-            w in MOVES -> Caution.Moves
+            w in MOVES || info?.macro(w)?.effects?.contains(Effect.Moves) == true -> Caution.Moves
             else -> Caution.None
         }
     }

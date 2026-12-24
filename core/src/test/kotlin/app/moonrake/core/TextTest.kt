@@ -6,15 +6,43 @@ import app.moonrake.core.files.FileSort
 import app.moonrake.core.files.Files
 import app.moonrake.core.files.History
 import app.moonrake.core.files.JobResult
+import app.moonrake.core.macros.Effect
+import app.moonrake.core.macros.Macro
 import app.moonrake.core.macros.MacroParam
 import app.moonrake.core.macros.Macros
 import app.moonrake.core.net.Endpoint
+import app.moonrake.core.text.Dates
 import app.moonrake.core.text.Format
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneId
+
+class DatesTest {
+    private val zone = ZoneId.of("Europe/Berlin")
+    private val now = Instant.parse("2026-12-24T10:00:00Z")
+    private fun at(text: String) = Instant.parse(text).epochSecond.toDouble()
+
+    @Test fun `days are named by the calendar, not by hours passed`() {
+        assertEquals("Today", Dates.day(at("2026-12-23T23:30:00Z"), now, zone))
+        assertEquals("Yesterday", Dates.day(at("2026-12-23T22:30:00Z"), now, zone))
+        assertEquals("Dec 1", Dates.day(at("2026-12-01T12:00:00Z"), now, zone))
+        assertEquals("Dec 24, 2025", Dates.day(at("2025-12-24T12:00:00Z"), now, zone))
+        assertEquals("a printer whose clock is ahead", "Dec 25", Dates.day(at("2026-12-25T12:00:00Z"), now, zone))
+        assertNull(Dates.day(0.0, now, zone))
+        assertNull(Dates.day(Double.NaN, now, zone))
+    }
+
+    @Test fun `the time of day follows the phone's setting`() {
+        assertEquals("Today, 09:05", Dates.moment(at("2026-12-24T08:05:00Z"), true, now, zone))
+        assertEquals("Dec 1, 1:00 PM", Dates.moment(at("2026-12-01T12:00:00Z"), false, now, zone))
+    }
+}
 
 class FormatTest {
     @Test fun `durations read naturally`() {
@@ -100,8 +128,28 @@ class ConsoleTest {
         log.add("!! Must home axis first")
         log.add("G28", sent = true)
         log.add("   ")
-        assertEquals(listOf("probe at 1.000,2.000 is z=0.1", "Must home axis first", "G28"), log.snapshot.map { it.text })
-        assertEquals(listOf(ConsoleLine.Kind.Output, ConsoleLine.Kind.Error, ConsoleLine.Kind.Sent), log.snapshot.map { it.kind })
+        log.add("// Unknown command:\"G29\"")
+        assertEquals(listOf("probe at 1.000,2.000 is z=0.1", "Must home axis first", "G28", "Unknown command:\"G29\""), log.snapshot.map { it.text })
+        assertEquals(listOf(ConsoleLine.Kind.Output, ConsoleLine.Kind.Error, ConsoleLine.Kind.Sent, ConsoleLine.Kind.Error), log.snapshot.map { it.kind })
+    }
+
+    @Test fun `commands are remembered once, the latest first`() {
+        val log = ConsoleLog()
+        for (c in listOf("G28", "STATUS", "g28", "SAVE_GCODE_STATE NAME=_moonrake\nG91\nG1 X10 F6000\nRESTORE_GCODE_STATE NAME=_moonrake", "M117 a\nM117 b")) log.add(c, sent = true)
+        assertEquals(listOf("G1 X10 F6000", "g28", "STATUS"), log.recent)
+        assertEquals("the wrapping of a move is not shown", "G1 X10 F6000", log.snapshot[3].text)
+        assertEquals("M117 a\nM117 b", log.snapshot[4].text)
+    }
+
+    @Test fun `endless lines are cut and temperatures can be left out`() {
+        val log = ConsoleLog()
+        log.add("x".repeat(100_000))
+        assertTrue(log.snapshot.single().text.length < 5_000)
+        log.skipTemperatures = true
+        log.add("B:60.2 /60.0 T0:215.4 /215.0")
+        log.add("!! T0: broken")
+        log.add("T:0", sent = true)
+        assertEquals(listOf("T0: broken", "T:0"), log.snapshot.drop(1).map { it.text })
     }
 
     @Test fun `old lines are dropped`() {
@@ -168,6 +216,33 @@ class MacrosTest {
             listOf(MacroParam("BED", "60"), MacroParam("EXTRUDER", "210"), MacroParam("TEMP", null), MacroParam("MODE", null), MacroParam("NAME", "pla"), MacroParam("FAST", null)),
             p,
         )
+    }
+
+    @Test fun `what a macro does is found through the macros it calls`() {
+        val gcode = mapOf(
+            "pause" to "PAUSE_BASE\n_PARK", "_park" to "{% if printer.toolhead %}\n  G1 X{x} F6000 ; aside\n{% endif %}", "load" to "M109 S{params.TEMP|default(200)}\nG1 E50",
+            "print_end" to "M104 S0\nM140 S0 ; off\nSET_HEATER_TEMPERATURE HEATER=extruder TARGET=0\nM84", "loop_a" to "LOOP_B", "loop_b" to "LOOP_A\nG28", "note" to "M117 G28 soon\n{# G28 #}",
+            "warm" to "{% set t = params.T|default(60)|int %} SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET={t}", "zprobe" to "_UNKNOWN",
+        )
+        val settings = JsonObject(gcode.map { (k, v) -> "gcode_macro $k" to JsonObject(mapOf("gcode" to JsonPrimitive(v))) }.toMap())
+        val m = Macros.read(gcode.keys.map { "gcode_macro ${it.uppercase()}" }, settings, emptyMap()).associate { it.name to it.effects }
+        assertEquals("through a helper", setOf(Effect.Moves), m["PAUSE"])
+        assertEquals(setOf(Effect.Moves, Effect.Heats), m["LOAD"])
+        assertEquals("switching off is not heating", emptySet<Effect>(), m["PRINT_END"])
+        assertEquals("macros that call each other", setOf(Effect.Moves), m["LOOP_A"])
+        assertEquals("text and comments do nothing", emptySet<Effect>(), m["NOTE"])
+        assertEquals(setOf(Effect.Heats), m["WARM"])
+        assertEquals("known by its name", setOf(Effect.Moves), m["ZPROBE"])
+    }
+
+    @Test fun `search takes words from the name and the description`() {
+        val all = listOf(Macro("LOAD_FILAMENT", "Heat and feed", emptyList()), Macro("UNLOAD_FILAMENT", null, emptyList()), Macro("PARK", "Out of the way", emptyList()))
+        fun found(q: String) = Macros.search(all, q).map { it.name }
+        assertEquals(listOf("LOAD_FILAMENT", "UNLOAD_FILAMENT"), found("load fil"))
+        assertEquals(listOf("LOAD_FILAMENT"), found("filament HEAT"))
+        assertEquals(listOf("LOAD_FILAMENT", "UNLOAD_FILAMENT"), found("load_filament"))
+        assertEquals(3, found("  ").size)
+        assertEquals(emptyList<String>(), found("nothing"))
     }
 
     @Test fun `helpers starting with an underscore stay hidden`() {
