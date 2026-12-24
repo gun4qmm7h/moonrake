@@ -1,0 +1,149 @@
+package app.moonrake.ui.parts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.moonrake.core.alerts.KlippyState
+import app.moonrake.core.model.PrinterInfo
+import app.moonrake.core.model.Status
+import app.moonrake.core.rpc.LinkError
+import app.moonrake.core.session.Link
+import app.moonrake.core.session.SessionState
+import app.moonrake.ui.Page
+import app.moonrake.ui.Ui
+import app.moonrake.ui.theme.Glyphs
+import app.moonrake.ui.theme.Ink
+import app.moonrake.ui.theme.Type
+import kotlinx.coroutines.delay
+
+/**
+ * Shows [content] only while every value is known to be current, and otherwise says what is wrong and what helps.
+ * Nothing that comes from the printer may be shown outside of this, so old values never pass for live ones.
+ */
+@Composable
+fun ColumnScope.Live(ui: Ui, state: SessionState, content: @Composable ColumnScope.(Status, PrinterInfo) -> Unit) {
+    val status = state.status
+    val info = state.info
+    if (state.live && status != null && info != null) content(status, info) else LinkNotice(ui, state)
+}
+
+/** A message in place of content: something is missing, empty or wrong. */
+@Composable
+fun ColumnScope.Notice(title: String, text: String?, icon: ImageVector? = null, tint: Color = Ink.Dim, buttons: @Composable ColumnScope.() -> Unit = {}) = Column(
+    Modifier.weight(1f, fill = false).fillMaxWidth().padding(top = 72.dp, bottom = 24.dp).align(Alignment.CenterHorizontally).semantics { liveRegion = LiveRegionMode.Polite },
+    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
+) {
+    if (icon != null) Icon(icon, null, Modifier.size(40.dp).padding(bottom = 4.dp), tint = tint)
+    Text(title, Modifier.semantics { heading() }, style = Type.Heading, textAlign = TextAlign.Center)
+    if (text != null) Text(text, Modifier.widthIn(max = 320.dp), style = Type.Label, textAlign = TextAlign.Center)
+    Column(Modifier.widthIn(max = 280.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
+}
+
+/** What to say about the connection. Shared by the Print tab, which shows it in the ring, and by [LinkNotice]. */
+data class LinkWords(val title: String, val text: String, val calm: Boolean = false)
+
+object LinkText {
+    fun of(s: SessionState, address: String): LinkWords = when (val l = s.link) {
+        Link.Off -> LinkWords("Not connected", address, calm = true)
+        Link.Connecting -> LinkWords("Connecting", address, calm = true)
+        is Link.Waiting -> LinkWords("Offline", why(l.error, address))
+        is Link.Online -> when (s.klippy) {
+            KlippyState.Ready, KlippyState.Unknown -> LinkWords("Connecting", address, calm = true)
+            KlippyState.Startup -> LinkWords("Klipper is starting", "This takes a few seconds.", calm = true)
+            KlippyState.Shutdown -> LinkWords("Klipper has stopped", s.klippyMessage.ifEmpty { "It shut down to protect the printer." })
+            KlippyState.Error -> LinkWords("Klipper reports an error", s.klippyMessage.ifEmpty { "Check its log for the reason." })
+            KlippyState.Disconnected -> LinkWords("Klipper is not running", "Moonraker answers, but Klipper does not. It may still be restarting.")
+        }
+    }
+
+    fun why(e: LinkError, address: String): String = when (e) {
+        LinkError.Timeout -> "No answer from $address. Is the printer switched on, and is this phone on the same network?"
+        LinkError.Refused -> "Nothing is listening at $address. Moonraker may still be starting, or the port is wrong."
+        LinkError.UnknownHost -> "The name in $address cannot be found."
+        LinkError.NoRoute -> "There is no way to $address from this network. Is this phone at home, or its VPN on?"
+        LinkError.Unauthorized -> "Moonraker does not accept this phone without a valid API key. Enter one in the settings."
+        LinkError.NotMoonraker -> "Something answers at $address, but it is not Moonraker. Check the port."
+        LinkError.Busy -> "Moonraker at $address is not ready yet."
+        LinkError.Tls -> "The secure connection to $address failed."
+        LinkError.Closed, LinkError.Quiet, LinkError.Other -> "The connection to $address was lost."
+    }
+}
+
+/** Seconds until the next attempt, counting down. */
+@Composable
+fun retrySeconds(ui: Ui, link: Link): Int? {
+    if (link !is Link.Waiting) return null
+    val left by produceState(((link.retryAt - ui.model.now() + 999) / 1000).toInt(), link) {
+        while (true) { value = ((link.retryAt - ui.model.now() + 999) / 1000).toInt(); delay(250) }
+    }
+    return left.coerceAtLeast(0)
+}
+
+/** The whole-screen version for tabs other than Print. */
+@Composable
+fun ColumnScope.LinkNotice(ui: Ui, state: SessionState) {
+    val words = LinkText.of(state, ui.model.session.endpoint?.label ?: "No printer is set up yet")
+    val wait = retrySeconds(ui, state.link)
+    Notice(words.title, words.text) {
+        LinkButtons(ui, state, wait)
+    }
+}
+
+/** What can be done about it. */
+@Composable
+fun ColumnScope.LinkButtons(ui: Ui, state: SessionState, wait: Int?) {
+    val wide = Modifier.fillMaxWidth()
+    val pending by ui.pending()
+    val link = state.link
+    when {
+        link is Link.Waiting && link.error == LinkError.Unauthorized -> PillButton("Settings", { ui.nav.open(Page.Settings) }, wide, Pill.Primary, Glyphs.Settings)
+        link is Link.Waiting -> PillButton(if (wait == null || wait < 1) "Try now" else "Try now (again in $wait s)", { ui.model.session.retryNow() }, wide, Pill.Primary, Glyphs.Refresh)
+        link !is Link.Online -> Unit
+        state.klippy == KlippyState.Shutdown || state.klippy == KlippyState.Error -> {
+            PillButton("Firmware restart", { ui.ask(restart(ui, true)) }, wide, Pill.Primary, Glyphs.Refresh, busy = "restart" in pending)
+            PillButton("Restart Klipper only", { ui.ask(restart(ui, false)) }, wide, enabled = "restart" !in pending)
+        }
+        state.klippy == KlippyState.Disconnected -> PillButton("Start Klipper", { ui.ask(startKlipper(ui)) }, wide, Pill.Quiet, Glyphs.Power, busy = "restart" in pending)
+    }
+}
+
+private fun restart(ui: Ui, firmware: Boolean) = Ask(
+    if (firmware) "Restart the firmware?" else "Restart Klipper?",
+    if (firmware) "Klipper and the printer's boards start over. Find out why it stopped first, for example a loose cable or a heater that did not warm up."
+    else "Klipper reads its config again. After an emergency stop a firmware restart is needed instead.",
+    "Restart",
+) { ui.act("restart") { ui.model.controls.restart(firmware) } }
+
+private fun startKlipper(ui: Ui) = Ask(
+    "Start Klipper?", "Moonraker starts the Klipper service on the printer's computer. If it is only restarting, give it a few seconds first.", "Start",
+) { ui.act("restart") { ui.model.controls.startKlipper() } }
+
+/** A clock that ticks while it is on screen, for countdowns. In the time base of [app.moonrake.ui.AppModel.now]. */
+@Composable
+fun ticking(ui: Ui, everyMs: Long = 250): Long {
+    var t by remember { mutableLongStateOf(ui.model.now()) }
+    androidx.compose.runtime.LaunchedEffect(everyMs) { while (true) { t = ui.model.now(); delay(everyMs) } }
+    return t
+}

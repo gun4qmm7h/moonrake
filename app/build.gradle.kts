@@ -69,6 +69,8 @@ android {
                 it.maxHeapSize = "1400m"
                 it.jvmArgs("-XX:+UseSerialGC")
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                // Screenshots are for people to look at. They are written on every run and not compared.
+                it.systemProperty("roborazzi.test.record", "true")
                 it.testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
             }
         }
