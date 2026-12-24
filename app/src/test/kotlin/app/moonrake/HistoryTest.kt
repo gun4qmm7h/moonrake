@@ -180,6 +180,19 @@ class HistoryTest : LibraryTest() {
         assertEquals(Page.History, nav.page)
     }
 
+    @Test fun `a short loss of the connection keeps the place in the list`() {
+        many(75)
+        start(page = Page.History)
+        see("part_75")
+        scrollTo("part_55"); scrollTo("part_35")
+        mock.down()
+        see("Offline")
+        mock.up()
+        reconnected()
+        see("part_35")
+        assertFalse("the top is out of sight", shows("part_75"))
+    }
+
     @Test fun `another printer does not show the old one's prints`() {
         start(page = Page.History)
         see("cable_clip")

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -55,17 +56,19 @@ fun HistoryScreen(ui: Ui) {
     // Read this way, the list is not drawn again with every temperature.
     val online by remember { derivedStateOf { state.value.online } }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Kept out here, so that a short loss of the connection does not lose the place.
+    val list = rememberLazyListState()
 
     WhileShown(model::follow)
     Screen(ui, "History", page = true, scroll = false) {
-        if (online) Prints(model, history) { open = it.id } else LinkNotice(ui, state.value)
+        if (online) Prints(model, history, list) { open = it.id } else LinkNotice(ui, state.value)
     }
     val job = history.jobs.firstOrNull { it.id == open }
     if (job != null && online) JobSheet(ui, job) { open = null }
 }
 
 @Composable
-private fun ColumnScope.Prints(model: HistoryModel, history: HistoryState, onOpen: (HistoryJob) -> Unit) {
+private fun ColumnScope.Prints(model: HistoryModel, history: HistoryState, list: LazyListState, onOpen: (HistoryJob) -> Unit) {
     val error = history.error
     when {
         !history.loaded && error != null -> Notice("Could not read the history", error, Glyphs.Warning, Ink.Amber) {
@@ -75,15 +78,14 @@ private fun ColumnScope.Prints(model: HistoryModel, history: HistoryState, onOpe
         history.jobs.isEmpty() -> Notice("No prints yet", "Every print shows up here, with its outcome.", Glyphs.History)
         else -> {
             if (error != null) Trouble("Not everything could be read. $error", model::again, Modifier.padding(vertical = 4.dp))
-            JobList(model, history, onOpen)
+            JobList(model, history, list, onOpen)
         }
     }
 }
 
 @Composable
-private fun ColumnScope.JobList(model: HistoryModel, history: HistoryState, onOpen: (HistoryJob) -> Unit) {
-    val list = rememberLazyListState()
-    val nearEnd by remember { derivedStateOf { list.layoutInfo.let { l -> (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - 10 } } }
+private fun ColumnScope.JobList(model: HistoryModel, history: HistoryState, list: LazyListState, onOpen: (HistoryJob) -> Unit) {
+    val nearEnd by remember(list) { derivedStateOf { list.layoutInfo.let { l -> (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - 10 } } }
     // After an error it waits for "Try again".
     LaunchedEffect(nearEnd, history.jobs.size, history.error) { if (nearEnd && history.error == null) model.more() }
 

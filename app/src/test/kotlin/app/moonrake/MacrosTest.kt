@@ -2,7 +2,10 @@ package app.moonrake
 
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import app.moonrake.data.SettingsStore
 import app.moonrake.ui.Tab
 import org.junit.Assert.assertEquals
@@ -146,6 +149,25 @@ class MacrosTest : LibraryTest() {
         reconnected()
         see("LOAD_FILAMENT TEMP=215")
         nothingSent()
+    }
+
+    @Test fun `a short loss of the connection keeps the search and the place in the list`() {
+        start(Tab.Macros)
+        see("CANCEL_PRINT")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("ZPROBE"))
+        compose.waitForIdle()
+        fun drop() { mock.down(); see("Offline"); mock.up(); reconnected() }
+        drop()
+        see("ZPROBE")
+        assertFalse("the top is out of sight", shows("CANCEL_PRINT"))
+        type("Search macros", "print")
+        see("CANCEL_PRINT"); gone("ZPROBE")
+        drop()
+        see("CANCEL_PRINT")
+        assertFalse(shows("ZPROBE"))
+        tap("Clear the search")
+        see("ZPROBE")
+        assertFalse("where it was before the search", shows("CANCEL_PRINT"))
     }
 
     @Test fun `no macros at all`() {
