@@ -64,11 +64,9 @@ object Gcode {
     fun jogDistance(axis: Char, distance: Double, position: Double, axisMin: Double, axisMax: Double): Double {
         val low = if (axis.uppercaseChar() == 'Z') max(axisMin, 0.0) else axisMin
         if (!distance.isFinite() || !position.isFinite() || axisMax <= low) return 0.0
-        val target = min(max(position + distance, low), axisMax)
-        val d = target - position
-        // Never turn a request around: below the limit already, only the way back is allowed.
-        val sameWay = if (distance > 0) d.coerceAtLeast(0.0) else d.coerceAtMost(0.0)
-        return if (abs(sameWay) < 0.005) 0.0 else sameWay
+        // Never further than asked and never the other way, even if the axis is already outside.
+        val d = if (distance > 0) min(distance, axisMax - position).coerceAtLeast(0.0) else max(distance, low - position).coerceAtMost(0.0)
+        return if (abs(d) < 0.005) 0.0 else d
     }
 
     fun jog(axis: Char, distance: Double, mmPerSecond: Double): String {

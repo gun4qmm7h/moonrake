@@ -17,8 +17,12 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.Buffer
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import javax.net.ServerSocketFactory
 
 /** One request the server received, over the websocket or HTTP. */
 data class MockCall(val method: String, val params: JsonObject, val overHttp: Boolean = false)
@@ -65,8 +69,21 @@ class MockMoonraker(
         printer.onTick = ::push
     }
 
+    private val accepted = CopyOnWriteArrayList<Socket>()
+
+    /** Remembers accepted sockets, so that a lost network can be played by cutting them. */
+    private val tracking = object : ServerSocketFactory() {
+        override fun createServerSocket(): ServerSocket = object : ServerSocket() {
+            override fun accept(): Socket = super.accept().also { s -> accepted.removeIf { it.isClosed }; accepted += s }
+        }
+        override fun createServerSocket(port: Int) = createServerSocket().apply { bind(InetSocketAddress(port)) }
+        override fun createServerSocket(port: Int, backlog: Int) = createServerSocket().apply { bind(InetSocketAddress(port), backlog) }
+        override fun createServerSocket(port: Int, backlog: Int, address: InetAddress?) = createServerSocket().apply { bind(InetSocketAddress(address, port), backlog) }
+    }
+
     fun start(port: Int = 0): MockMoonraker {
         val s = MockWebServer()
+        s.serverSocketFactory = tracking
         s.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest): MockResponse = answer(request) }
         s.start(if (lan) InetAddress.getByName("0.0.0.0") else InetAddress.getLoopbackAddress(), port)
         server = s
@@ -75,7 +92,11 @@ class MockMoonraker(
     }
 
     /** Cuts every connection without a goodbye. */
-    fun drop() { clients.forEach { it.ws.cancel() }; clients.clear() }
+    fun drop() {
+        clients.clear()
+        accepted.forEach { s -> try { s.setSoLinger(true, 0); s.close() } catch (_: java.io.IOException) { } }
+        accepted.clear()
+    }
 
     /** The host is gone: nothing accepts connections until [up]. */
     fun down() { drop(); server?.close(); server = null }
