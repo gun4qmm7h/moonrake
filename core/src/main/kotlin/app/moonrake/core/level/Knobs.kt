@@ -66,7 +66,9 @@ object Knobs {
 
     /** The name from the config, or the corner when the config gives none. */
     fun title(screw: ScrewConfig, all: List<ScrewConfig>): String {
-        if (screw.name.isNotBlank() && !screw.name.startsWith("screw at", ignoreCase = true)) return Format.sentence(screw.name)
+        // "front left screw", as in Klipper's own example, reads better as "Front left".
+        val name = screw.name.trim().replace(Regex("""\s+(?:screw|knob)$""", RegexOption.IGNORE_CASE), "")
+        if (name.isNotEmpty() && !name.startsWith("screw at", ignoreCase = true)) return Format.sentence(name)
         val midX = (all.minOf { it.nozzle.x } + all.maxOf { it.nozzle.x }) / 2
         val midY = (all.minOf { it.nozzle.y } + all.maxOf { it.nozzle.y }) / 2
         val fb = if (screw.nozzle.y < midY) "Front" else "Back"

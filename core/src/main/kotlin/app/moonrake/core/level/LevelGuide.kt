@@ -8,6 +8,7 @@ import app.moonrake.core.model.ScrewReading
 import app.moonrake.core.model.ScrewsStatus
 import app.moonrake.core.model.StatusTree
 import app.moonrake.core.model.obj
+import app.moonrake.core.model.str
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
@@ -17,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,8 +82,11 @@ class LevelGuide(
     /** The running print has cleared the readings already. */
     private var printNoted = false
 
+    /** The heights the printer reported last, whoever asked for them. */
+    private var reported: Map<String, ScrewReading> = emptyMap()
+
     init {
-        scope.launch { session.state.collect { notePrint(it) } }
+        scope.launch { session.state.collect { notePrint(it); noteResults(it) } }
     }
 
     /**
@@ -95,7 +100,24 @@ class LevelGuide(
         printNoted = active
     }
 
+    /** Another app, or the console, can measure as well. Then these numbers are not the latest any more. */
+    private fun noteResults(s: SessionState) = synchronized(lock) {
+        val results = s.status?.screws?.results.orEmpty()
+        if (results.isEmpty() || results == reported) return@synchronized
+        reported = results
+        val shown = _state.value.current?.takeIf { !it.fromConsole } ?: return@synchronized
+        if (results.mapValues { it.value.z } == shown.knobs.associate { it.key to it.z }) return@synchronized
+        clear()
+        _state.value = LevelState(LevelStep.Failed(LevelFailures.superseded))
+    }
+
     fun reset() = synchronized(lock) { clear() }
+
+    /** For opening the guide: after [KEEP_MS] nobody can say what has happened to the bed since. */
+    fun forgetOld() = synchronized(lock) {
+        val taken = _state.value.current?.takenAt ?: return@synchronized
+        if (now() - taken > KEEP_MS) clear()
+    }
 
     private fun clear() {
         stop()
@@ -178,6 +200,19 @@ class LevelGuide(
         if ((s.status?.bed?.temperature ?: 0.0) < target - 1.0) {
             throw Stopped(LevelFailure("Heating was stopped", "The bed heater was switched off or set lower. Start again when you are ready."))
         }
+        settle()
+    }
+
+    /**
+     * Klipper counts as busy for about a second after every command, also after the one that set the heater. On a bed that
+     * is already warm that would look like somebody else using the printer. Asking directly makes sure that no status
+     * update from before that command is mistaken for the current one.
+     */
+    private suspend fun settle() {
+        withTimeoutOrNull(6_000) {
+            while (query("idle_timeout")?.str("state") == "Printing") delay(200)
+            session.state.first { !it.live || it.status?.busy != true }
+        }
     }
 
     private suspend fun probe(show: (LevelStep) -> Unit): Measurement {
@@ -209,7 +244,7 @@ class LevelGuide(
                 if (printing) throw Stopped(LevelFailure("Cannot measure now", "Not while a print is running."))
                 val outcome = session.gcode(Gcode.SCREWS)
                 val after = if (outcome is Outcome.Done || outcome is Outcome.Refused) results() else null
-                // With a limit set in the config the command reports an error although every screw was measured.
+                // Started with a limit (MAX_DEVIATION, from a macro) the command reports an error although every screw was measured.
                 val overLimit = outcome is Outcome.Refused && after != null && after.error && after.results.isNotEmpty() && after.results != before.results
                 if (!overLimit) check(outcome)
                 // Klipper prints the values before it answers, but the last lines may still be on their way to us.
@@ -236,16 +271,19 @@ class LevelGuide(
         return m
     }
 
-    private suspend fun results(): ScrewsStatus = try {
-        session.query(JsonObject(mapOf(OBJECT to JsonNull))).obj(OBJECT)?.let { StatusTree.screws(it) } ?: ScrewsStatus()
+    /** Empty for an older Klipper without this status object. The console has the numbers then. */
+    private suspend fun results(): ScrewsStatus = query("screws_tilt_adjust")?.let { StatusTree.screws(it) } ?: ScrewsStatus()
+
+    private suspend fun query(name: String): JsonObject? = try {
+        session.query(JsonObject(mapOf(name to JsonNull))).obj(name)
     } catch (_: RpcException.Refused) {
-        ScrewsStatus() // An older Klipper without this status object. The console has the numbers.
+        null
     } catch (_: RpcException) {
         throw Stopped(LevelFailures.lost)
     }
 
-    private companion object {
-        const val OBJECT = "screws_tilt_adjust"
+    companion object {
+        const val KEEP_MS = 30 * 60_000L
     }
 }
 
@@ -265,9 +303,15 @@ object LevelFailures {
         "Klipper's turn directions do not match the heights and the screw thread in its config. They are not shown, so no knob gets turned the wrong way.",
     )
 
+    val superseded = LevelFailure(
+        "The bed was measured again",
+        "These instructions came from an earlier measurement, so they are no longer shown. Measure here to get new ones.",
+    )
+
     fun notSent(message: String) = LevelFailure("Nothing was measured", message)
 
-    fun of(message: String): LevelFailure {
+    /** [section] is the part of the config that the command belongs to. */
+    fun of(message: String, section: String = "screws_tilt_adjust"): LevelFailure {
         fun has(vararg s: String) = s.any { message.contains(it, ignoreCase = true) }
         val (title, advice) = when {
             has("No trigger on probe") ->
@@ -281,13 +325,13 @@ object LevelFailures {
             has("Must home") ->
                 "The printer lost its position" to "It has to home again before it can measure. Try again and it will."
             has("out of range") ->
-                "A measuring point is out of reach" to "One of the positions in [screws_tilt_adjust] lies outside the printer's limits. Correct it in the config."
+                "A measuring point is out of reach" to "One of the positions in [$section] lies outside the printer's limits. Correct it in the config."
             has("still triggered after retract", "after full movement", "during endstop homing", "during homing", "Homing failed") ->
                 "Homing failed" to "Check that nothing blocks the axes and that the endstops work, then try again."
             has("shutdown", "Lost communication", "Timer too close", "disconnected") ->
                 "Klipper stopped" to "Klipper shut down while measuring. Restart it, then try again."
             has("Unknown command") ->
-                "The printer does not know this command" to "Add [screws_tilt_adjust] to the printer's config to use this guide."
+                "The printer does not know this command" to "Add [$section] to the printer's config to use it."
             else -> "Measuring failed" to "The printer stopped with an error. Fix the cause, then try again."
         }
         return LevelFailure(title, advice, message)
@@ -321,8 +365,11 @@ object LevelText {
         }
     }
 
-    /** Where to look from, shown with every result. */
-    const val VIEWPOINT = "Directions are as seen from above, looking down on the bed. With your hand under the bed and looking up at the knob, the same turn looks the other way round."
+    /**
+     * Where to look from, shown with every result. The second sentence is for knobs that cannot be seen from above: it
+     * describes the same turn and holds from every side of the printer, whether one looks down on the knob or up at it.
+     */
+    const val VIEWPOINT = "Directions are as seen from above, looking down on the bed. Clockwise moves the side of the knob that faces you to the left, counterclockwise to the right."
 
     private fun mm(v: Double) = app.moonrake.core.text.Format.fixed(v, 2) + " mm"
 }
