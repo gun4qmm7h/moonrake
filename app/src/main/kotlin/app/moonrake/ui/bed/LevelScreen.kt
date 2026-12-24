@@ -60,6 +60,7 @@ import app.moonrake.ui.parts.Notice
 import app.moonrake.ui.parts.Pill
 import app.moonrake.ui.parts.PillButton
 import app.moonrake.ui.parts.Screen
+import app.moonrake.ui.parts.tapRow
 import app.moonrake.ui.parts.ticking
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
@@ -131,7 +132,7 @@ private fun KnobMap(level: LevelState, status: Status, info: PrinterInfo, screws
     val m = level.current
     val said = if (m == null) "Map of the bed with ${spots.size} knobs, seen from above, front at the bottom"
     else "Map of the bed, seen from above, front at the bottom. ${mm(m.spread)} between highest and lowest. The list below says what to do."
-    BedMap(area, Modifier.clearAndSetSemantics { contentDescription = said }) {
+    BedMap(area, Modifier.clearAndSetSemantics { contentDescription = said }, front = if (m == null) "Front" else "Front, seen from above") {
         screws.screws.forEachIndexed { i, s ->
             val at = spots.getValue(s.key)
             val knob = m?.knobs?.firstOrNull { it.key == s.key }
@@ -215,7 +216,7 @@ internal fun ColumnScope.Action(reason: String?, button: @Composable ColumnScope
 
 @Composable
 private fun TickRow(title: String, detail: String, on: Boolean, change: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(on, role = Role.Checkbox, onValueChange = change).heightIn(min = 60.dp).padding(vertical = 8.dp),
+    Modifier.fillMaxWidth().tapRow(Modifier.toggleable(on, role = Role.Checkbox, onValueChange = change)).heightIn(min = 60.dp).padding(vertical = 8.dp),
     horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Tick(on)
@@ -260,11 +261,12 @@ private fun ColumnScope.Results(ui: Ui, level: LevelState, status: Status, info:
         }
         Text(verdict.text, style = Type.Label)
     }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    // Above the knobs, because a direction read from the wrong side makes the bed worse.
+    if (!done) Text(LevelText.VIEWPOINT, Modifier.padding(top = 12.dp), style = Type.Small)
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         for (k in m.ordered) KnobRow(k, k.key in level.turned) { ui.model.guide.toggle(k.key) }
     }
     Hairline(Modifier.padding(top = 8.dp, bottom = 12.dp))
-    if (!done) Text(LevelText.VIEWPOINT, Modifier.padding(bottom = 8.dp), style = Type.Small)
     val minutes = ((ticking(ui, 5_000) - m.takenAt) / 60_000).coerceAtLeast(0)
     Text(if (minutes == 0L) "Measured just now." else "Measured $minutes min ago.", style = Type.Small)
     if (done && level.previous != null) {
@@ -288,7 +290,7 @@ private fun ColumnScope.Results(ui: Ui, level: LevelState, status: Status, info:
 @Composable
 private fun KnobRow(knob: KnobReading, turned: Boolean, toggle: () -> Unit) {
     val idle = knob.isBase || knob.levelEnough
-    val tap = if (idle) Modifier else Modifier.clip(RoundedCornerShape(12.dp)).toggleable(turned, role = Role.Checkbox) { toggle() }
+    val tap = if (idle) Modifier else Modifier.tapRow(Modifier.toggleable(turned, role = Role.Checkbox) { toggle() })
     Row(
         Modifier.fillMaxWidth().then(tap).semantics(mergeDescendants = true) {}.heightIn(min = 60.dp).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,

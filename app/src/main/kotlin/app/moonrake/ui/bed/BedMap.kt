@@ -49,6 +49,7 @@ fun BedMap(
     modifier: Modifier = Modifier,
     max: Dp = 300.dp,
     closeUp: Boolean = false,
+    front: String = if (closeUp) "Toward the front" else "Front",
     draw: DrawScope.(place: (Point) -> Offset) -> Unit = {},
     content: @Composable BedScope.() -> Unit = {},
 ) {
@@ -80,7 +81,7 @@ fun BedMap(
                 }
             }
         }
-    }) { Text(if (closeUp) "Toward the front" else "Front", Modifier.padding(top = 6.dp), style = Type.Small) }
+    }) { Text(front, Modifier.padding(top = 6.dp), style = Type.Small) }
 }
 
 /** Keeps the screen on, for pages that are read with both hands at the printer. */

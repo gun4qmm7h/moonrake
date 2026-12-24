@@ -1,5 +1,6 @@
 package app.moonrake
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -105,7 +106,9 @@ class LevelScreenTest : UiTest() {
         see("Raises this corner by 0.24 mm")
         see("Back right: turn counterclockwise, ")
         see("Front left: don\u2019t turn")
-        see("as seen from above")
+        // Without scrolling: which side to look from has to be read before any knob is turned.
+        compose.onNode(hasText("Seen from above, clockwise moves", substring = true)).assertIsDisplayed()
+        compose.onNode(hasText("Back left: turn", substring = true)).assertIsDisplayed()
         shoot("level_results")
         // Ticking off.
         button("Back left: turn counterclockwise, just under half a turn").assertIsOff()

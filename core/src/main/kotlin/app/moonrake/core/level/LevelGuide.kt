@@ -369,10 +369,11 @@ object LevelText {
     }
 
     /**
-     * Where to look from, shown with every result. The second sentence is for knobs that cannot be seen from above: it
-     * describes the same turn and holds from every side of the printer, whether one looks down on the knob or up at it.
+     * Where to look from, shown with every result. Knobs under a bed can hardly be seen from above, so it describes the
+     * same turn by what the near side does. That holds from every side of the printer, whether one looks down on the knob
+     * or up at it.
      */
-    const val VIEWPOINT = "Directions are as seen from above, looking down on the bed. Clockwise moves the side of the knob that faces you to the left, counterclockwise to the right."
+    const val VIEWPOINT = "Seen from above, clockwise moves the side of the knob that faces you to the left, counterclockwise to the right."
 
     private fun mm(v: Double) = app.moonrake.core.text.Format.fixed(v, 2) + " mm"
 }
