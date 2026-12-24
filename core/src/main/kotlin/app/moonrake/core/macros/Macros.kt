@@ -1,0 +1,62 @@
+package app.moonrake.core.macros
+
+import app.moonrake.core.model.obj
+import app.moonrake.core.model.str
+import kotlinx.serialization.json.JsonObject
+
+data class MacroParam(val name: String, val default: String?)
+
+data class Macro(val name: String, val description: String?, val params: List<MacroParam>)
+
+object Macros {
+    private const val PREFIX = "gcode_macro "
+
+    // {params.TEMP|default(200)|int}, params.BED|default("60")|float, params['X']
+    private val DOTTED = Regex("""params\.([A-Za-z_][A-Za-z0-9_]*)((?:\s*\|\s*[a-z_]+(?:\s*\([^()]*\))?)*)""")
+    private val INDEXED = Regex("""params\[\s*['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s*]((?:\s*\|\s*[a-z_]+(?:\s*\([^()]*\))?)*)""")
+    private val MEMBER = Regex("""['"]([A-Za-z_][A-Za-z0-9_]*)['"]\s+(?:not\s+)?in\s+params\b""")
+    private val DEFAULT = Regex("""\|\s*default\s*\(\s*(.*?)\s*(?:,\s*(?:true|false|boolean\s*=\s*\w+)\s*)?\)""", RegexOption.IGNORE_CASE)
+    private val LITERAL = Regex("""-?[0-9]+(?:\.[0-9]+)?""")
+    private val METHODS = setOf("items", "keys", "values", "get")
+
+    /** Macros whose name starts with "_" are helpers by Klipper convention and stay hidden. */
+    fun read(objects: Collection<String>, settings: JsonObject, commands: Map<String, String>): List<Macro> {
+        val help = commands.entries.associate { it.key.uppercase() to it.value }
+        return objects.asSequence()
+            .filter { it.startsWith(PREFIX, ignoreCase = true) }
+            .map { it.substring(PREFIX.length).trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("_") }
+            .distinctBy { it.uppercase() }
+            .map { name ->
+                // Section names in `settings` are lower-cased, object names are not.
+                val section = settings.obj(PREFIX + name.lowercase()) ?: settings.obj(PREFIX + name)
+                val text = help[name.uppercase()]?.takeUnless { it.isBlank() || it == "G-Code macro" }
+                Macro(name, text, params(section?.str("gcode").orEmpty()))
+            }
+            .sortedBy { it.name.lowercase() }
+            .toList()
+    }
+
+    /** Finds parameters a macro reads, with the default when it is a plain number or text. */
+    fun params(gcode: String): List<MacroParam> {
+        val found = LinkedHashMap<String, String?>()
+        val hits = (DOTTED.findAll(gcode) + INDEXED.findAll(gcode)).sortedBy { it.range.first }
+        for (m in hits) {
+            val name = m.groupValues[1]
+            if (name.lowercase() in METHODS) continue
+            val d = DEFAULT.find(m.groupValues[2])?.groupValues?.get(1)?.let { literal(it) }
+            if (found[name] == null) found[name] = d
+        }
+        MEMBER.findAll(gcode).forEach { m -> if (m.groupValues[1] !in found) found[m.groupValues[1]] = null }
+        return found.map { (k, v) -> MacroParam(k, v) }
+    }
+
+    private fun literal(raw: String): String? {
+        val t = raw.trim()
+        if (LITERAL.matches(t)) return t
+        if (t.length >= 2 && (t.first() == '"' || t.first() == '\'') && t.last() == t.first()) {
+            return t.substring(1, t.length - 1).takeIf { it.isNotEmpty() && it.none { c -> c == '\'' || c == '"' } }
+        }
+        return null // An expression such as printer.extruder.target: only the printer can work it out.
+    }
+}

@@ -1,0 +1,92 @@
+package app.moonrake.core.control
+
+import app.moonrake.core.model.PrintState
+import app.moonrake.core.model.PrinterInfo
+import app.moonrake.core.model.Status
+
+/** Things that are only allowed in some printer states. */
+enum class Act {
+    Jog, Home, Extrude, Filament, MotorsOff, StartPrint, MeshCalibrate, MeshLoad, LevelBed, HeatBedForLevel, SaveConfig, Restart, Pause, Resume, Cancel,
+}
+
+/**
+ * One place that decides what may be sent. The screens use it to disable controls, and [Controls] checks it again at
+ * the moment of sending, because the state can change between drawing a button and pressing it.
+ */
+object Rules {
+    /** Null when allowed, otherwise the reason in plain words. */
+    fun block(act: Act, status: Status?, info: PrinterInfo?): String? {
+        if (status == null || info == null) return "Not connected to the printer"
+        val p = status.print.state
+        val printing = p == PrintState.Printing
+        val paused = p == PrintState.Paused
+        return when (act) {
+            Act.Jog -> when {
+                p.active -> "Not while a print is running"
+                status.busy -> "The printer is busy"
+                else -> null
+            }
+            Act.Home -> when {
+                p.active -> "Not while a print is running"
+                status.busy -> "The printer is busy"
+                else -> null
+            }
+            // Changing filament during a pause needs the extruder, so only a moving print blocks these two.
+            Act.Extrude -> when {
+                printing -> "Not while a print is running"
+                !info.hasExtruder -> "No extruder"
+                status.busy -> "The printer is busy"
+                !hotEnough(status, info) -> "Nozzle is below ${info.minExtrudeTemp.toInt()}\u00B0"
+                else -> null
+            }
+            Act.Filament -> if (printing) "Pause the print first" else if (status.busy) "The printer is busy" else null
+            Act.MotorsOff -> if (p.active) "Not while a print is running" else if (status.busy) "The printer is busy" else null
+            Act.StartPrint -> if (printing || paused) "A print is already running" else if (status.busy) "The printer is busy" else null
+            Act.MeshCalibrate, Act.LevelBed, Act.MeshLoad, Act.HeatBedForLevel ->
+                if (p.active) "Not while a print is running" else if (status.busy && act != Act.HeatBedForLevel) "The printer is busy" else null
+            Act.SaveConfig -> if (p.active) "Not while a print is running: Klipper restarts" else if (status.busy) "The printer is busy" else null
+            Act.Restart -> if (p.active) "Not while a print is running" else null
+            Act.Pause -> if (printing) null else "Nothing is printing"
+            Act.Resume -> if (paused) null else "The print is not paused"
+            Act.Cancel -> if (p.active) null else "Nothing is printing"
+        }
+    }
+
+    fun hotEnough(status: Status, info: PrinterInfo): Boolean {
+        val n = status.nozzle ?: return false
+        return n.canExtrude ?: ((n.temperature ?: 0.0) >= info.minExtrudeTemp)
+    }
+
+    fun axisHomed(status: Status, axis: Char): Boolean = status.toolhead.homed(axis)
+}
+
+/** What to warn about before a console command or macro is sent. */
+enum class Caution { None, WhilePrinting, Moves, Stops, Restarts }
+
+object Commands {
+    private val MOVES = setOf(
+        "G0", "G1", "G2", "G3", "G28", "G29", "G30", "G32", "FORCE_MOVE", "BED_MESH_CALIBRATE", "SCREWS_TILT_CALCULATE",
+        "BED_SCREWS_ADJUST", "PROBE", "PROBE_ACCURACY", "PROBE_CALIBRATE", "Z_TILT_ADJUST", "QUAD_GANTRY_LEVEL", "DELTA_CALIBRATE",
+        "Z_ENDSTOP_CALIBRATE", "MANUAL_PROBE", "TESTZ", "STEPPER_BUZZ", "MANUAL_STEPPER", "AXIS_TWIST_COMPENSATION_CALIBRATE",
+        "SHAPER_CALIBRATE", "TEST_RESONANCES", "SET_KINEMATIC_POSITION", "SDCARD_PRINT_FILE", "RESUME", "M24", "ZPROBE",
+    )
+    private val RESTARTS = setOf("RESTART", "FIRMWARE_RESTART", "SAVE_CONFIG")
+
+    /** First word of the line without a line number such as N10. */
+    fun word(line: String): String =
+        line.trim().split(Regex("\\s+")).let { w -> if (w.size > 1 && Regex("[Nn][0-9]+").matches(w[0])) w[1] else w[0] }.uppercase()
+
+    fun isEmergencyStop(line: String): Boolean = word(line).let { it == "M112" }
+
+    fun caution(line: String, print: PrintState?): Caution {
+        // "G1X10" is valid too, so split a G or M number from what follows it.
+        val w = word(line).let { Regex("^([GM][0-9]+)(?:[A-Z].*)?$").find(it)?.groupValues?.get(1) ?: it }
+        return when {
+            w == "M112" -> Caution.Stops
+            w in RESTARTS -> Caution.Restarts
+            print?.active == true -> Caution.WhilePrinting
+            w in MOVES -> Caution.Moves
+            else -> Caution.None
+        }
+    }
+}
