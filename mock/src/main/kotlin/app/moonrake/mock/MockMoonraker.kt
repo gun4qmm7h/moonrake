@@ -52,6 +52,9 @@ class MockMoonraker(
 
     /** Methods this Moonraker does not know, for example because a section is missing in its config. */
     @Volatile var missing: Set<String> = emptySet()
+
+    /** Answers by method that replace the usual ones, for printers that are set up differently. */
+    val canned = java.util.concurrent.ConcurrentHashMap<String, Any>()
     @Volatile private var ticks = 0
 
     val sockets: Int get() = clients.count { !it.bridge && !it.frozen }
@@ -223,6 +226,7 @@ class MockMoonraker(
         fun text(k: String) = (p[k] as? JsonPrimitive)?.contentOrNull
         fun run(script: String) = printer.script(script) { e -> reply(if (e == null) ok("ok") else Result.failure(e)) }
         if (method in missing) return reply(Result.failure(NotFound("Method not found")))
+        canned[method]?.let { return reply(ok(it)) }
         val klipper = method.startsWith("printer.") && method != "printer.info" && !method.endsWith("restart")
         if (klipper && printer.klippy == "disconnected") return reply(Result.failure(KlippyGone()))
         if (klipper && printer.klippy == "error" && method.startsWith("printer.objects")) return reply(Result.failure(GcodeError(printer.klippyMessage)))

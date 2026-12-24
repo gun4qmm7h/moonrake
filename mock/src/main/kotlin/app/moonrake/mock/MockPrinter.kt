@@ -85,7 +85,6 @@ class MockPrinter(
 
     /** Hides the object that older Klipper versions do not have. */
     @Volatile var hideScrewStatus = false
-    @Volatile var hasMacros = true
 
     // Klipper
     private val lock = Any()
@@ -599,7 +598,7 @@ class MockPrinter(
         t.mapValues { (_, f) -> f.mapValues { js(it.value) } }
     }
 
-    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + (if (hasMacros) MockData.macros.keys.map { "gcode_macro $it" } else emptyList()) + tree().keys.filter { it != "configfile" }
+    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + MockData.macros.keys.map { "gcode_macro $it" } + tree().keys.filter { it != "configfile" }
 
     fun jobJson(j: MockJob): JsonElement = js(
         mapOf(

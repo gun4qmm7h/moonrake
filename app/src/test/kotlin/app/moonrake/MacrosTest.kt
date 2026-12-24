@@ -149,7 +149,7 @@ class MacrosTest : LibraryTest() {
     }
 
     @Test fun `no macros at all`() {
-        printer.hasMacros = false
+        mock.canned["printer.objects.list"] = mapOf("objects" to printer.objectNames().filterNot { it.startsWith("gcode_macro") })
         start(Tab.Macros)
         see("No macros")
         shoot("macros_none")
