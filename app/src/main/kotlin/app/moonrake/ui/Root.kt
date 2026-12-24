@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
@@ -84,7 +87,8 @@ fun Root(model: AppModel, nav: Nav = rememberNav()) = MoonrakeTheme {
                 Box(Modifier.weight(1f).then(if (page == null) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))) {
                     key(page ?: nav.tab) { if (page != null) PageContent(ui, page) else TabContent(ui, nav.tab) }
                 }
-                if (page == null) TabBar(ui)
+                // What is being typed on needs the room above the keyboard more than the tabs do.
+                if (page == null && !keyboardOpen()) TabBar(ui)
             }
             if (ui.more) MoreSheet(ui)
             AlertsOffer(ui)
@@ -94,6 +98,14 @@ fun Root(model: AppModel, nav: Nav = rememberNav()) = MoonrakeTheme {
         }
     }
     AskDialog(ui)
+}
+
+@Composable
+private fun keyboardOpen(): Boolean {
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val open by remember(keyboard, density) { derivedStateOf { keyboard.getBottom(density) > 0 } }
+    return open
 }
 
 @Composable
