@@ -5,6 +5,6 @@
   limited to one domain here. The app contacts no host other than that one. Over Tailscale the traffic is encrypted
   by WireGuard anyway, and an https:// address is honored if Moonraker sits behind a TLS proxy.
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration" />
 </network-security-config>

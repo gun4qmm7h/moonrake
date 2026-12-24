@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -45,7 +45,7 @@ private enum class Edit { Address, Key, Font }
 @Composable
 fun SettingsScreen(ui: Ui) {
     val s by ui.settings()
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val graph = ui.model.graph
     var edit by remember { mutableStateOf<Edit?>(null) }
     var hasKey by remember { mutableStateOf(graph.vault.present) }
@@ -89,7 +89,7 @@ fun SettingsScreen(ui: Ui) {
             hasKey = graph.vault.present
         }
         Edit.Font -> Sheet("Figtree", { edit = null }) {
-            Text(remember { context.resources.openRawResource(R.raw.figtree_ofl).use { it.readBytes().toString(Charsets.UTF_8) } }, style = Type.Small)
+            Text(remember { resources.openRawResource(R.raw.figtree_ofl).use { it.readBytes().toString(Charsets.UTF_8) } }, style = Type.Small)
         }
         null -> Unit
     }

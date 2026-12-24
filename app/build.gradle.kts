@@ -55,6 +55,8 @@ android {
         compose = true
         buildConfig = true
     }
+    // The app speaks English only, so the libraries' other languages would just mix in.
+    androidResources { localeFilters += "en" }
     // Play-only metadata, encrypted for Google. Not wanted in a FOSS build.
     dependenciesInfo {
         includeInApk = false

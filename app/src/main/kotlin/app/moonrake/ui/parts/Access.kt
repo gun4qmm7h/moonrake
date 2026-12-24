@@ -1,6 +1,7 @@
 package app.moonrake.ui.parts
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 
 /** The two permissions Android asks the user about. Neither is ever required to go on. */
+@SuppressLint("InlinedApi") // Only names. Before [since] they mean nothing to Android and count as granted.
 enum class Access(val permission: String, val since: Int) {
     /** From Android 17 on, apps need this to reach devices on the same network. */
     LocalNetwork(Manifest.permission.ACCESS_LOCAL_NETWORK, 37),
