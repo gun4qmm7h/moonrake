@@ -105,13 +105,16 @@ class PrinterSession(
         scope.launch {
             combine(target, wanted) { t, w -> if (w) t else null }.distinctUntilChanged().collectLatest { t ->
                 if (t == null) {
-                    _state.update { SessionState(lastSeen = it.lastSeen) }
+                    change { SessionState(lastSeen = it.lastSeen) }
                 } else {
                     keepConnected(t)
                 }
             }
         }
     }
+
+    /** The only way the state changes, so that [SessionState.era] misses nothing. */
+    private fun change(to: (SessionState) -> SessionState) = _state.update { to(it).after(it) }
 
     /** A claim on the connection. Release it with [close]. */
     inner class Hold internal constructor() : AutoCloseable {
@@ -125,7 +128,7 @@ class PrinterSession(
     fun connectTo(endpoint: Endpoint?, apiKey: String?) {
         val t = endpoint?.let { Target(it, apiKey?.takeIf { k -> k.isNotBlank() }) }
         if (t == target.value) return
-        _state.value = SessionState(link = if (t == null) Link.Off else Link.Connecting)
+        change { SessionState(link = if (t == null) Link.Off else Link.Connecting) }
         target.value = t
     }
 
@@ -144,7 +147,7 @@ class PrinterSession(
     private suspend fun keepConnected(t: Target) {
         var attempt = 0
         while (true) {
-            _state.update { SessionState(link = Link.Connecting, lastSeen = it.lastSeen) }
+            change { SessionState(link = Link.Connecting, lastSeen = it.lastSeen) }
             openedAt = null
             var fault: String? = null
             val error = try {
@@ -163,7 +166,7 @@ class PrinterSession(
             val wait = backoff.delay(attempt)
             attempt++
             while (kick.tryReceive().isSuccess) Unit
-            _state.update { SessionState(link = Link.Waiting(error, now() + wait, attempt, fault), lastSeen = it.lastSeen) }
+            change { SessionState(link = Link.Waiting(error, now() + wait, attempt, fault), lastSeen = it.lastSeen) }
             if (withTimeoutOrNull(wait) { kick.receive() } != null) attempt = attempt.coerceAtMost(2)
         }
     }
@@ -285,20 +288,20 @@ class PrinterSession(
                 val message = if (connected) {
                     try { rpc.call("printer.info", timeoutMs = timings.call).obj()?.str("state_message") } catch (_: RpcException.Refused) { null }
                 } else null
-                _state.update { it.copy(link = Link.Online(since), klippy = k, klippyMessage = message?.trim().orEmpty(), status = null, job = null) }
+                change { it.copy(link = Link.Online(since), klippy = k, klippyMessage = message?.trim().orEmpty(), status = null, job = null) }
                 return false
             }
             if (following) return true
             // The metadata went with the old status. The same print may still be running, so the name alone would not bring it back.
             metaFor = null
-            _state.update { it.copy(link = Link.Online(since), klippyMessage = "") }
+            change { it.copy(link = Link.Online(since), klippyMessage = "") }
             val objects = rpc.call("printer.objects.list", timeoutMs = timings.call).obj()?.arr("objects").orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val info = readInfo(objects)
             rpc.call("printer.objects.subscribe", buildJsonObject { put("objects", wanted(objects)) }, timings.call) { result ->
                 // On the reader thread, before any later update.
                 val status = tree.reset(result.obj()?.obj("status") ?: JsonObject(emptyMap()))
                 following = true
-                _state.update { it.copy(link = Link.Online(since), klippy = KlippyState.Ready, klippyMessage = "", info = info, status = status, lastSeen = seen(it, status)) }
+                change { it.copy(link = Link.Online(since), klippy = KlippyState.Ready, klippyMessage = "", info = info, status = status, lastSeen = seen(it, status)) }
             }
             _events.tryEmit(SessionEvent.Synced)
             afterStatus()
@@ -326,7 +329,7 @@ class PrinterSession(
                     if (!following) return
                     val s = tree.merge(diff)
                     if (s.webhooksState != null && s.webhooksState != "ready") return stopped(KlippyState.of(s.webhooksState), s.webhooksMessage)
-                    _state.update { it.copy(status = s, lastSeen = seen(it, s)) }
+                    change { it.copy(status = s, lastSeen = seen(it, s)) }
                     afterStatus()
                 }
                 "notify_gcode_response" -> (n.params.firstOrNull() as? JsonPrimitive)?.content?.let { _events.tryEmit(SessionEvent.Console(it, false)) }
@@ -341,7 +344,7 @@ class PrinterSession(
 
         private fun stopped(k: KlippyState, message: String?) {
             following = false
-            _state.update { it.copy(klippy = k, klippyMessage = message?.trim().orEmpty(), status = null, job = null) }
+            change { it.copy(klippy = k, klippyMessage = message?.trim().orEmpty(), status = null, job = null) }
             resync.trySend(Unit)
         }
 
@@ -355,7 +358,7 @@ class PrinterSession(
             if (file == metaFor) return
             metaFor = file
             metaJob?.cancel()
-            _state.update { if (it.job != null && it.job.path != file) it.copy(job = null) else it }
+            change { if (it.job != null && it.job.path != file) it.copy(job = null) else it }
             if (file.isEmpty()) return
             metaJob = scope.launch {
                 val meta = try {
@@ -363,7 +366,7 @@ class PrinterSession(
                 } catch (_: RpcException) {
                     null // Deleted or never scanned. Progress then falls back to the plain file position.
                 }
-                if (meta != null) _state.update {
+                if (meta != null) change {
                     val s = it.status
                     // How much is printed counts from the first real move, which only the metadata tells. So what is remembered changes too.
                     if (s == null || s.print.filename != file) it else it.copy(job = meta).let { n -> n.copy(lastSeen = seen(n, s)) }

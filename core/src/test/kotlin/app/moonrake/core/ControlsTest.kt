@@ -1,12 +1,15 @@
 package app.moonrake.core
 
 import app.moonrake.core.alerts.KlippyState
+import app.moonrake.core.control.Controls
 import app.moonrake.core.control.Gcode
 import app.moonrake.core.macros.Macro
 import app.moonrake.core.macros.FilamentMacros
 import app.moonrake.core.model.PrintState
 import app.moonrake.core.session.Outcome
 import app.moonrake.mock.MockFile
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -16,6 +19,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
 
 class ControlsTest {
     private fun refused(o: Outcome, text: String) = assertTrue("$o", o is Outcome.Refused && text in o.message)
@@ -153,6 +158,71 @@ class ControlsTest {
         until("printing") { it.status?.print?.state == PrintState.Printing }
         eventually("the lock closes") { !controls.lock.value.isOpen(now()) }
         refused(controls.extrude(5.0, 3.0), "locked")
+    }
+
+    /** Runs what is given to it only when told to, as a busy phone might. */
+    private class Late : CoroutineDispatcher() {
+        private val waiting = ConcurrentLinkedQueue<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        fun catchUp() { while (true) (waiting.poll() ?: return).run() }
+    }
+
+    @Test fun `news of the pause that comes after the unlock does not take it away`() = Rig(pace = 5.0).run {
+        live()
+        val late = Late()
+        val controls = Controls(session, CoroutineScope(late), now)
+        late.catchUp()
+        printer.printing("bracket_v4.gcode", 0.2, paused = true)
+        until("paused") { it.status?.print?.state == PrintState.Paused }
+        controls.unlockForFilament()
+        late.catchUp()
+        assertTrue("the pause was there before the unlock", controls.lock.value.isOpen(now()))
+        assertEquals(Outcome.Done, controls.extrude(5.0, 3.0))
+    }
+
+    @Test fun `a resume that was over before anybody looked still locks movement`() = Rig(pace = 5.0).run {
+        live()
+        val late = Late()
+        val controls = Controls(session, CoroutineScope(late), now)
+        printer.printing("bracket_v4.gcode", 0.2, paused = true)
+        until("paused") { it.status?.print?.state == PrintState.Paused }
+        late.catchUp()
+        controls.unlockForFilament()
+        assertTrue(controls.resume().ok)
+        until("printing") { it.status?.print?.state == PrintState.Printing }
+        assertTrue(controls.pause().ok)
+        until("paused again") { it.status?.print?.state == PrintState.Paused }
+        refused(controls.extrude(5.0, 3.0), "locked")
+        late.catchUp()
+        assertFalse(controls.lock.value.isOpen(now()))
+    }
+
+    @Test fun `a connection that was back before anybody looked still locks movement`() = Rig().run {
+        live()
+        printer.homed = "xyz"
+        until("homed") { it.status?.toolhead?.allHomed == true }
+        val late = Late()
+        val controls = Controls(session, CoroutineScope(late), now)
+        late.catchUp()
+        controls.unlockMovement()
+        mock.drop()
+        until("the drop") { !it.online }
+        live()
+        refused(controls.jog('X', 1.0), "locked")
+        late.catchUp()
+        assertFalse(controls.lock.value.isOpen(now()))
+        assertEquals(emptyList<String>(), printer.lines.toList())
+    }
+
+    @Test fun `an unlock for filament does not outlast the print`() = Rig(pace = 5.0).run {
+        live()
+        printer.homed = "xyz"
+        printer.printing("bracket_v4.gcode", 0.2, paused = true)
+        until("paused") { it.status?.let { s -> s.print.state == PrintState.Paused && s.toolhead.allHomed } == true }
+        controls.unlockForFilament()
+        assertTrue(controls.cancel().ok)
+        until("cancelled and at rest") { it.status?.let { s -> s.print.state == PrintState.Cancelled && !s.busy } == true }
+        refused(controls.jog('X', 1.0), "locked")
     }
 
     @Test fun `a lost connection locks movement`() = Rig().run {

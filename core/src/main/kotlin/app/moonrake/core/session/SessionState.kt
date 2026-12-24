@@ -33,6 +33,12 @@ data class SessionState(
     /** Slicer metadata of the file in [Status.print]. */
     val job: FileMeta? = null,
     val lastSeen: LastSeen? = null,
+    /**
+     * Counts every change that takes a permission away: the printer stops being [live], or a print starts, pauses, goes on
+     * or ends. Something allowed at one count needs asking again at the next. Unlike the changes themselves, which come and
+     * go before everybody has seen them, the count cannot be missed.
+     */
+    val era: Int = 0,
 ) {
     val online: Boolean get() = link is Link.Online
 
@@ -40,6 +46,14 @@ data class SessionState(
     val live: Boolean get() = online && klippy == KlippyState.Ready && status != null
 
     val progress: PrintProgress? get() = status?.let { Progress.of(it, job) }
+
+    /** This state as the one that follows [old]. */
+    internal fun after(old: SessionState): SessionState {
+        val was = old.status?.print?.state
+        val now = status?.print?.state
+        val ended = old.live && !live || was != now && (was?.active == true || now?.active == true)
+        return copy(era = if (ended) old.era + 1 else old.era)
+    }
 }
 
 sealed interface SessionEvent {

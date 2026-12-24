@@ -11,6 +11,7 @@ import app.moonrake.core.model.str
 import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
+import app.moonrake.core.session.SessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,23 +40,22 @@ class Controls(
     val lock: StateFlow<MotionLock> = _lock.asStateFlow()
 
     init {
-        // A print that starts or pauses, or a lost connection, takes the permission to move away.
-        scope.launch {
-            session.state.map { it.live to it.status?.print?.state }.distinctUntilChanged().collect { (live, print) ->
-                if (!live || print?.active == true) lockMovement()
-            }
-        }
+        // Shows the lock closing. This can run late, after the next unlock even, so it only takes back what belongs to an earlier
+        // situation. And it can miss a change that did not last, so it is [locked] that decides whether something may move.
+        scope.launch { session.state.map { it.era }.distinctUntilChanged().collect { era -> _lock.update { if (it.era < era) MotionLock() else it } } }
         scope.launch { session.state.map { it.status?.busy == true }.distinctUntilChanged().collect { ownMoves.busyChanged(it, now()) } }
     }
 
     private val s get() = session.state.value
 
     /** Why this is not possible right now, or null when it is. */
-    fun block(act: Act): String? = Rules.block(act, s.status, s.info, ownMoves.only(s.status?.busy == true, now()))
+    fun block(act: Act): String? = block(act, s)
 
-    private fun refuse(act: Act): Outcome? = when {
-        !s.live -> Outcome.NotSent("Not connected. Nothing was sent.")
-        else -> block(act)?.let { Outcome.Refused(it) }
+    private fun block(act: Act, st: SessionState): String? = Rules.block(act, st.status, st.info, ownMoves.only(st.status?.busy == true, now()))
+
+    private fun refuse(act: Act, st: SessionState = s): Outcome? = when {
+        !st.live -> Outcome.NotSent("Not connected. Nothing was sent.")
+        else -> block(act, st)?.let { Outcome.Refused(it) }
     }
 
     private suspend fun send(build: () -> String): Outcome {
@@ -103,16 +103,23 @@ class Controls(
     // Movement
 
     /** Called once the user has confirmed. */
-    fun unlockMovement() { if (refuse(Act.Jog) == null) _lock.value = MotionLock().open(now()) }
-    fun unlockForFilament() { if (refuse(Act.Extrude) == null) _lock.value = MotionLock().open(now()) }
+    fun unlockMovement() = unlock(Act.Jog)
+    fun unlockForFilament() = unlock(Act.Extrude)
     fun lockMovement() { _lock.value = MotionLock() }
 
-    private fun locked(): Outcome? = if (_lock.value.isOpen(now())) null else Outcome.Refused("Movement is locked")
+    private fun unlock(act: Act) {
+        val st = s
+        if (refuse(act, st) == null) _lock.value = MotionLock().open(now(), st.era)
+    }
+
+    private fun locked(st: SessionState): Outcome? =
+        if (_lock.value.let { it.isOpen(now()) && it.era == st.era }) null else Outcome.Refused("Movement is locked")
 
     suspend fun jog(axis: Char, distance: Double): Outcome {
-        locked()?.let { return it }
-        refuse(Act.Jog)?.let { return it }
-        val status = s.status ?: return Outcome.NotSent("Not connected. Nothing was sent.")
+        val st = s
+        locked(st)?.let { return it }
+        refuse(Act.Jog, st)?.let { return it }
+        val status = st.status ?: return Outcome.NotSent("Not connected. Nothing was sent.")
         if (!status.toolhead.homed(axis)) return Outcome.Refused("Home ${axis.uppercaseChar()} first")
         val name = axis.uppercaseChar()
         val i = "XYZ".indexOf(name)
@@ -141,8 +148,9 @@ class Controls(
     suspend fun home(axes: String = ""): Outcome = refuse(Act.Home) ?: send { Gcode.home(axes) }
 
     suspend fun extrude(mm: Double, mmPerSecond: Double): Outcome {
-        locked()?.let { return it }
-        refuse(Act.Extrude)?.let { return it }
+        val st = s
+        locked(st)?.let { return it }
+        refuse(Act.Extrude, st)?.let { return it }
         _lock.update { it.moved(now()) }
         return move(null, 0.0) { Gcode.extrude(mm, mmPerSecond, s.info?.maxExtrudeDistance ?: 50.0, s.info?.maxExtrudeSpeed) }
     }
