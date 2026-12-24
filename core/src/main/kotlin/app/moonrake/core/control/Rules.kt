@@ -81,6 +81,9 @@ object Commands {
 
     fun isEmergencyStop(line: String): Boolean = word(line) == "M112"
 
+    /** True for a command [word] that is known to move the printer. Macros can hide more, see [app.moonrake.core.macros.Macro.effects]. */
+    fun moves(word: String): Boolean = word in MOVES
+
     fun caution(line: String, print: PrintState?): Caution {
         val w = word(line)
         return when {

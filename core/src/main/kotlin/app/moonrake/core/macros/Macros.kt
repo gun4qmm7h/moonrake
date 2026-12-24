@@ -1,12 +1,22 @@
 package app.moonrake.core.macros
 
+import app.moonrake.core.control.Commands
 import app.moonrake.core.model.obj
 import app.moonrake.core.model.str
 import kotlinx.serialization.json.JsonObject
 
 data class MacroParam(val name: String, val default: String?)
 
-data class Macro(val name: String, val description: String?, val params: List<MacroParam>)
+/** Something a macro does that calls for clear hands. */
+enum class Effect { Moves, Heats }
+
+data class Macro(
+    val name: String,
+    val description: String?,
+    val params: List<MacroParam>,
+    /** What its G-code shows it to do, also through other macros. An empty set does not mean it is harmless. */
+    val effects: Set<Effect> = emptySet(),
+)
 
 object Macros {
     private const val PREFIX = "gcode_macro "
@@ -18,10 +28,15 @@ object Macros {
     private val DEFAULT = Regex("""\|\s*default\s*\(\s*(.*?)\s*(?:,\s*(?:true|false|boolean\s*=\s*\w+)\s*)?\)""", RegexOption.IGNORE_CASE)
     private val LITERAL = Regex("""-?[0-9]+(?:\.[0-9]+)?""")
     private val METHODS = setOf("items", "keys", "values", "get")
+    private val TEMPLATE = Regex("""\{%.*?%}|\{#.*?#}""", RegexOption.DOT_MATCHES_ALL)
+    private val HEATING = setOf("M104", "M109", "M140", "M190", "SET_HEATER_TEMPERATURE")
+    private val HEAT_OFF = Regex("""(?:\bS|TARGET=)\s*0+(?:\.0*)?(?:\s|;|$)""", RegexOption.IGNORE_CASE)
 
     /** Macros whose name starts with "_" are helpers by Klipper convention and stay hidden. */
     fun read(objects: Collection<String>, settings: JsonObject, commands: Map<String, String>): List<Macro> {
         val help = commands.entries.associate { it.key.uppercase() to it.value }
+        val bodies = settings.entries.filter { it.key.startsWith(PREFIX, ignoreCase = true) }
+            .associate { it.key.substring(PREFIX.length).trim().uppercase() to (it.value as? JsonObject)?.str("gcode").orEmpty() }
         return objects.asSequence()
             .filter { it.startsWith(PREFIX, ignoreCase = true) }
             .map { it.substring(PREFIX.length).trim() }
@@ -31,7 +46,7 @@ object Macros {
                 // Section names in `settings` are lower-cased, object names are not.
                 val section = settings.obj(PREFIX + name.lowercase()) ?: settings.obj(PREFIX + name)
                 val text = help[name.uppercase()]?.takeUnless { it.isBlank() || it == "G-Code macro" }
-                Macro(name, text, params(section?.str("gcode").orEmpty()))
+                Macro(name, text, params(section?.str("gcode").orEmpty()), effects(name.uppercase(), bodies))
             }
             .sortedBy { it.name.lowercase() }
             .toList()
@@ -55,6 +70,20 @@ object Macros {
         }
         MEMBER.findAll(gcode).forEach { m -> if (m.groupValues[1] !in found) found[m.groupValues[1]] = null }
         return found.map { (k, v) -> MacroParam(k, v) }
+    }
+
+    /** Looks through the G-code of a macro and of the macros it calls. Conditions are not weighed: what might happen counts. */
+    private fun effects(name: String, bodies: Map<String, String>, seen: MutableSet<String> = HashSet()): Set<Effect> {
+        val found = LinkedHashSet<Effect>()
+        if (Commands.moves(name)) found += Effect.Moves
+        if (!seen.add(name)) return found
+        for (raw in bodies[name].orEmpty().replace(TEMPLATE, " ").lines()) {
+            val line = raw.trim()
+            val word = Commands.word(line)
+            if (word in HEATING && !HEAT_OFF.containsMatchIn(line)) found += Effect.Heats
+            if (word in bodies || Commands.moves(word)) found += effects(word, bodies, seen)
+        }
+        return found
     }
 
     private fun literal(raw: String): String? {
