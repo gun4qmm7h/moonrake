@@ -85,7 +85,7 @@ private fun ColumnScope.Prints(model: HistoryModel, history: HistoryState, list:
 
 @Composable
 private fun ColumnScope.JobList(model: HistoryModel, history: HistoryState, list: LazyListState, onOpen: (HistoryJob) -> Unit) {
-    val nearEnd by remember(list) { derivedStateOf { list.layoutInfo.let { l -> (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - 10 } } }
+    val nearEnd by remember(list) { derivedStateOf { list.layoutInfo.let { l -> l.visibleItemsInfo.lastOrNull()?.let { it.index >= l.totalItemsCount - 10 } == true } } }
     // After an error it waits for "Try again".
     LaunchedEffect(nearEnd, history.jobs.size, history.error) { if (nearEnd && history.error == null) model.more() }
 

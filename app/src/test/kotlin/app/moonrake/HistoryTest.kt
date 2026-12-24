@@ -131,9 +131,10 @@ class HistoryTest : LibraryTest() {
         val here = graph.model.history.state.value.jobs.size
         scrollTo("part_${76 - here}")
         see("Not everything could be read.")
-        val asked = mock.called("server.history.list")
+        fun older() = mock.calls.count { it.method == "server.history.list" && it.params["start"].toString() != "0" }
+        assertEquals(1, older())
         rest(600)
-        assertEquals("it does not keep asking", asked, mock.called("server.history.list"))
+        assertEquals("it does not keep asking", 1, older())
         mock.missing = emptySet()
         tap("Try again")
         gone("Not everything could be read.")
