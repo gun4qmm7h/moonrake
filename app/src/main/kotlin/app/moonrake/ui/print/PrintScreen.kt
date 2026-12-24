@@ -66,7 +66,7 @@ import app.moonrake.ui.theme.Type
 /** The sheets that can open here. */
 internal enum class Panel { Nozzle, Bed, Preheat, Fan, Speed, Flow, ZOffset, Details }
 
-/** The main screen: the ring, temperatures, the values that are tuned while printing, and what to do next. Owner: lead. */
+/** The main screen: the ring, temperatures, the values that are tuned while printing, and what to do next. */
 @Composable
 fun PrintScreen(ui: Ui) {
     val state by ui.state()

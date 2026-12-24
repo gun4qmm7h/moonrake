@@ -6,7 +6,7 @@ import app.moonrake.ui.AppModel
 import app.moonrake.ui.onNewPrinter
 import kotlinx.coroutines.flow.StateFlow
 
-/** Past prints and totals. Owner: library. */
+/** Past prints and totals. */
 class HistoryModel(app: AppModel) {
     private val pager = HistoryPager(app.session, app.scope)
     val state: StateFlow<HistoryState> get() = pager.state

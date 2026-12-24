@@ -45,7 +45,7 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
-/** Live picture. Only fetched while this screen is showing. Owner: lead. */
+/** Live picture. Only fetched while this screen is showing. */
 @Composable
 fun CameraScreen(ui: Ui) {
     val state by ui.state()

@@ -46,7 +46,7 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
-/** Live G-code console with command entry. Owner: library. */
+/** Live G-code console with command entry. */
 @Composable
 fun ConsoleScreen(ui: Ui) {
     val model = ui.model.console

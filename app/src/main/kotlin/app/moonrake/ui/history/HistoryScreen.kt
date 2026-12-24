@@ -46,7 +46,7 @@ import app.moonrake.ui.parts.WhileShown
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 
-/** Past prints and totals. Owner: library. */
+/** Past prints and totals. */
 @Composable
 fun HistoryScreen(ui: Ui) {
     val model = ui.model.history

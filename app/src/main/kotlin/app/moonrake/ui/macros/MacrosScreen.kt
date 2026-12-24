@@ -34,7 +34,7 @@ import app.moonrake.ui.parts.Spinner
 import app.moonrake.ui.parts.lasting
 import app.moonrake.ui.theme.Glyphs
 
-/** Klipper macros with favorites, search and parameters. Owner: library. */
+/** Klipper macros with favorites, search and parameters. */
 @Composable
 fun MacrosScreen(ui: Ui) {
     val state by ui.state()

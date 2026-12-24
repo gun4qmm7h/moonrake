@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** Collects console lines while the app is connected, also when another tab is showing. Owner: library. */
+/** Collects console lines while the app is connected, also when another tab is showing. */
 @Stable
 class ConsoleModel(private val app: AppModel) {
     private val feed = ConsoleFeed(app.session, app.scope)
@@ -49,7 +49,7 @@ class ConsoleModel(private val app: AppModel) {
     /**
      * Sends [line] once and empties the field at the same moment, so a double tap cannot send it twice. A line that did not
      * leave the phone goes back into the field. It is never sent later by itself.
-     */
+    */
     fun send(line: String) {
         val last = newest
         draft = TextFieldValue()

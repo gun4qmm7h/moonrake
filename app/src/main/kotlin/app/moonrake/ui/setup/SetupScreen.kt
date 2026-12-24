@@ -43,7 +43,7 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
-/** First start: where is the printer? Owner: lead. */
+/** First start: where is the printer? */
 @Composable
 fun SetupScreen(ui: Ui) {
     var text by rememberSaveable { mutableStateOf(BuildConfig.SUGGESTED_ADDRESS) }

@@ -56,7 +56,7 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
-/** Browse, search, start and delete G-code files. Owner: library. */
+/** Browse, search, start and delete G-code files. */
 @Composable
 fun FilesScreen(ui: Ui) {
     val model = ui.model.files

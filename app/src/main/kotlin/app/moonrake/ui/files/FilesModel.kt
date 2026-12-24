@@ -14,7 +14,7 @@ import app.moonrake.ui.AppModel
 import app.moonrake.ui.onNewPrinter
 import kotlinx.coroutines.flow.StateFlow
 
-/** Folder contents, search and thumbnails, kept while the app lives. Owner: library. */
+/** Folder contents, search and thumbnails, kept while the app lives. */
 class FilesModel(private val app: AppModel) {
     private val browser = FileBrowser(app.session, app.scope)
     private val pictures = Pictures(app.graph.client)

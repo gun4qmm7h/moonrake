@@ -41,7 +41,7 @@ import app.moonrake.ui.theme.Type
 
 private enum class Edit { Address, Key, Font }
 
-/** Printer address, API key and alerts. Owner: lead. */
+/** Printer address, API key and alerts. */
 @Composable
 fun SettingsScreen(ui: Ui) {
     val s by ui.settings()
