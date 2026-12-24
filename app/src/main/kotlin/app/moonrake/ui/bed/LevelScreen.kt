@@ -278,8 +278,10 @@ private fun ColumnScope.Results(ui: Ui, level: LevelState, status: Status, info:
     val blocked = ui.model.controls.block(Act.LevelBed)
     val again = { ui.ask(measure(ui, level, status, screws, 0)) }
     Action(blocked) {
-        if (done) PillButton("Done", ui.nav::back, Modifier.fillMaxWidth(), Pill.Primary, Glyphs.Check)
-        PillButton("Measure again", again, Modifier.fillMaxWidth(), if (done) Pill.Quiet else Pill.Primary, Glyphs.Refresh, enabled = blocked == null)
+        if (done) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Done", ui.nav::back, Modifier.weight(1f), Pill.Primary, Glyphs.Check)
+            PillButton("Measure again", again, Modifier.weight(1f), enabled = blocked == null)
+        } else PillButton("Measure again", again, Modifier.fillMaxWidth(), Pill.Primary, Glyphs.Refresh, enabled = blocked == null)
     }
 }
 

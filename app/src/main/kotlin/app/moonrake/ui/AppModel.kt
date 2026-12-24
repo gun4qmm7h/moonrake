@@ -48,7 +48,7 @@ class AppModel(val graph: Graph) {
     val history = HistoryModel(this)
 
     /** Measures a bed mesh. Lives here so that it goes on counting while another screen is open. */
-    val mesh = MeshGuide(session, controls, scope)
+    val mesh = MeshGuide(session, controls, scope, ::now)
 
     /** The clock that [MotionLock], link retry times and measurements use. */
     fun now(): Long = SystemClock.elapsedRealtime()

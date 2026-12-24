@@ -25,7 +25,9 @@ class MeshGuideTest {
 
     @Test fun `homes, counts the points and ends with a mesh`() = Rig(pace = 60.0).run {
         live()
-        val guide = MeshGuide(session, controls, scope)
+        val guide = MeshGuide(session, controls, scope, now)
+        val started = now()
+        assertEquals("nothing has changed yet", 0L, guide.since.value)
         val steps = CopyOnWriteArrayList<MeshStep>()
         scope.launch { guide.step.collect { steps += it } }
         guide.measure()
@@ -34,6 +36,7 @@ class MeshGuideTest {
         guide.wait("probing") { it is MeshStep.Probing && it.done > 10 }
         guide.wait("the end") { it == MeshStep.Idle }
         assertTrue("the mesh is here when the guide says so", state.status!!.mesh.loaded)
+        eventually("the time of the new mesh") { guide.since.value > started }
         assertEquals(listOf("G28", "BED_MESH_CALIBRATE"), printer.lines.toList())
         val counts = steps.filterIsInstance<MeshStep.Probing>()
         assertTrue(counts.all { it.total == 49 })
@@ -43,7 +46,7 @@ class MeshGuideTest {
 
     @Test fun `errors name the part of the config they belong to`() = Rig().run {
         live()
-        val guide = MeshGuide(session, controls, scope)
+        val guide = MeshGuide(session, controls, scope, now)
         printer.nextError = "Move out of range: 240.000 15.000 5.000 [0.000]"
         printer.homed = "xyz"
         until("homed") { it.status?.toolhead?.allHomed == true }
@@ -63,7 +66,7 @@ class MeshGuideTest {
         live()
         printer.printing("bracket_v4.gcode", 0.3)
         until("printing") { it.status?.print?.state == PrintState.Printing }
-        val guide = MeshGuide(session, controls, scope)
+        val guide = MeshGuide(session, controls, scope, now)
         guide.measure()
         assertEquals("Not while a print is running.", guide.failure().advice)
         assertEquals(emptyList<String>(), printer.lines.toList())
@@ -71,7 +74,7 @@ class MeshGuideTest {
 
     @Test fun `a connection lost on the way is not a failed measurement`() = Rig(pace = 10.0).run {
         live()
-        val guide = MeshGuide(session, controls, scope)
+        val guide = MeshGuide(session, controls, scope, now)
         guide.measure()
         guide.wait("probing") { it is MeshStep.Probing && it.done > 2 }
         mock.drop()

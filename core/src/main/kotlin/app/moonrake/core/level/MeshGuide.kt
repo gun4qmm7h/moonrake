@@ -12,7 +12,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -33,9 +36,15 @@ class MeshGuide(
     private val session: PrinterSession,
     private val controls: Controls,
     private val scope: CoroutineScope,
+    private val now: () -> Long,
 ) {
     private val _step = MutableStateFlow<MeshStep>(MeshStep.Idle)
     val step: StateFlow<MeshStep> = _step.asStateFlow()
+
+    private val _since = MutableStateFlow(0L)
+
+    /** When the mesh in the printer last changed while the app was watching, or 0 if it was there from the start. */
+    val since: StateFlow<Long> = _since.asStateFlow()
 
     /** Guards [_step], [run] and [ticket]. */
     private val lock = Any()
@@ -43,6 +52,12 @@ class MeshGuide(
 
     /** Marks the current run. A cancelled one may still be finishing and must not write any more. */
     private var ticket = Any()
+
+    init {
+        scope.launch {
+            session.state.mapNotNull { it.status?.mesh?.probed }.distinctUntilChanged().drop(1).collect { _since.value = now() }
+        }
+    }
 
     /** Clears a failure. A run in progress goes on. */
     fun dismiss() = synchronized(lock) { if (!_step.value.running) _step.value = MeshStep.Idle }
