@@ -102,11 +102,16 @@ data class Status(
     val screws: ScrewsStatus = ScrewsStatus(),
     val sensors: List<FilamentSensor> = emptyList(),
     val saveConfigPending: Boolean = false,
+    /** Sections of the config with changes that are not saved yet, such as "bed_mesh default". Null when Klipper does not list them. */
+    val unsavedSections: Set<String>? = null,
     val webhooksState: String? = null,
     val webhooksMessage: String? = null,
 ) {
     val nozzle: Heater? get() = heaters[toolhead.extruder] ?: heaters["extruder"]
     val bed: Heater? get() = heaters["heater_bed"]
+
+    /** The loaded mesh is lost with the next restart unless the config is saved first. */
+    val meshUnsaved: Boolean get() = saveConfigPending && mesh.loaded && (unsavedSections?.contains("bed_mesh ${mesh.profile}") ?: true)
 
     /** True while G-code runs outside a print, for example homing or a macro. */
     val busy: Boolean get() = idleState == "Printing" && !print.state.active
@@ -171,7 +176,7 @@ class StatusTree {
         name == "exclude_object" -> s.copy(exclude = excludeObjects(o))
         name == "bed_mesh" -> s.copy(mesh = mesh(o))
         name == "screws_tilt_adjust" -> s.copy(screws = screws(o))
-        name == "configfile" -> s.copy(saveConfigPending = o.bool("save_config_pending") ?: false)
+        name == "configfile" -> s.copy(saveConfigPending = o.bool("save_config_pending") ?: false, unsavedSections = o.obj("save_config_pending_items")?.keys)
         name == "webhooks" -> s.copy(webhooksState = o.str("state"), webhooksMessage = o.str("state_message"))
         name == "heater_bed" || name == "extruder" || EXTRUDER.matches(name) -> s.copy(
             heaters = s.heaters + (name to Heater(o.num("temperature"), o.num("target"), o.num("power"), o.bool("can_extrude"))),

@@ -130,7 +130,13 @@ class MockPrinter(
     private var meshMin = 0.0 to 0.0
     private var meshMax = 0.0 to 0.0
     private val meshProfiles = LinkedHashMap<String, List<List<Double>>>()
+
+    /** What is in the config file. The rest is lost with a restart. */
+    private var savedProfiles: Map<String, List<List<Double>>> = emptyMap()
     var saveConfigPending = false
+
+    /** The sections of the config that are waiting while [saveConfigPending] is set. */
+    var pendingSections = listOf("bed_mesh default")
     private val random = Random(7)
 
     // Print
@@ -144,9 +150,17 @@ class MockPrinter(
     var printSeconds = 4_600.0
     var warmUpFirst = true
     private var hot = false
+
+    /** Name, center and outline. Slicers may leave out both places: NaN stands for no center, an empty list for no outline. */
     var objects: List<Triple<String, Pair<Double, Double>, List<Pair<Double, Double>>>> = emptyList()
     var excluded: List<String> = emptyList()
     var currentObject: String? = null
+
+    /** Macros that this printer's config does not have. */
+    var hiddenMacros: Set<String> = emptySet()
+
+    /** Whether the config has an [exclude_object] section. */
+    var hasExclude = true
 
     val files = CopyOnWriteArrayList(MockData.files())
     val folders = CopyOnWriteArrayList(listOf("brackets", "calibration"))
@@ -193,8 +207,9 @@ class MockPrinter(
         if (left.isNotEmpty()) {
             val o = left[((printDuration / 14).toInt()) % left.size]
             currentObject = o.first
-            pos[0] = o.second.first + 9 * cos(printDuration * 0.9)
-            pos[1] = o.second.second + 9 * sin(printDuration * 1.3)
+            val (x, y) = o.second.takeIf { !it.first.isNaN() } ?: (117.0 to 117.0)
+            pos[0] = x + 9 * cos(printDuration * 0.9)
+            pos[1] = y + 9 * sin(printDuration * 1.3)
         } else {
             pos[0] = 117 + 30 * cos(printDuration * 0.7); pos[1] = 117 + 30 * sin(printDuration * 0.9)
         }
@@ -286,7 +301,9 @@ class MockPrinter(
                 homed = ""; state = "standby"; file = ""; message = ""; progress = 0.0; printDuration = 0.0; totalDuration = 0.0; filamentUsed = 0.0
                 zOffset = 0.0; speed = 1.0; flow = 1.0; fan = 0.0; objects = emptyList(); excluded = emptyList(); currentObject = null
                 screwResults = emptyMap(); saveConfigPending = false; nozzleTarget = 0.0; bedTarget = 0.0; busyUntil = 0.0
-                loadMesh("default")
+                // Since February 2023 Klipper no longer loads the default profile by itself.
+                mesh = listOf(emptyList()); meshProfile = ""
+                meshProfiles.clear(); meshProfiles += savedProfiles
                 klippy = if (bad == null) "ready" else "error"
                 klippyMessage = bad ?: "Printer is ready"
             }
@@ -402,7 +419,7 @@ class MockPrinter(
             "BED_MESH_CALIBRATE" -> measureMesh()
             "BED_MESH_CLEAR" -> synchronized(lock) { mesh = listOf(emptyList()); meshProfile = "" }
             "BED_MESH_PROFILE" -> p["LOAD"]?.let { if (it !in meshProfiles) throw GcodeError("bed_mesh: Unknown profile [$it]") else synchronized(lock) { loadMesh(it) } }
-            "SAVE_CONFIG" -> { restart(); throw KlippyGone() }
+            "SAVE_CONFIG" -> { synchronized(lock) { savedProfiles = LinkedHashMap(meshProfiles) }; restart(); throw KlippyGone() }
             "RESTART", "FIRMWARE_RESTART" -> { restart(); throw KlippyGone() }
             "M112" -> { shutdown("Shutdown due to M112 command"); throw GcodeError("Shutdown due to M112 command") }
             "LOAD_FILAMENT", "UNLOAD_FILAMENT" -> {
@@ -450,7 +467,11 @@ class MockPrinter(
     private fun heat(name: String, target: Double, wait: Boolean) {
         val limit = when (name) { "extruder" -> 260.0; "heater_bed" -> 110.0; else -> throw GcodeError("The value '$name' is not valid for HEATER") }
         if (target > limit) throw GcodeError("Requested temperature (%.1f) out of range (0.0:%.1f)".format(Locale.ROOT, target, limit))
-        synchronized(lock) { if (name == "extruder") nozzleTarget = target else bedTarget = target }
+        synchronized(lock) {
+            if (name == "extruder") nozzleTarget = target else bedTarget = target
+            // Klipper reports "Printing" for a moment after any command that touches the toolhead's clock, this one included.
+            busyUntil = max(busyUntil, clock + 0.8)
+        }
         while (wait && target > 0 && (if (name == "extruder") nozzleTemp else bedTemp) < target - 1) pause(0.5)
     }
 
@@ -584,8 +605,10 @@ class MockPrinter(
         t["heater_bed"] = mapOf("temperature" to round2(bedTemp), "target" to bedTarget, "power" to 0.3)
         t["fan"] = mapOf("speed" to fan, "rpm" to null)
         t["idle_timeout"] = mapOf("state" to idle, "printing_time" to totalDuration)
-        t["exclude_object"] = mapOf(
-            "objects" to objects.map { (n, c, poly) -> mapOf("name" to n, "center" to listOf(c.first, c.second), "polygon" to poly.map { listOf(it.first, it.second) }) },
+        if (hasExclude) t["exclude_object"] = mapOf(
+            "objects" to objects.sortedBy { it.first }.map { (n, c, poly) ->
+                listOfNotNull("name" to n, if (c.first.isNaN()) null else "center" to listOf(c.first, c.second), if (poly.isEmpty()) null else "polygon" to poly.map { listOf(it.first, it.second) }).toMap()
+            },
             "excluded_objects" to excluded, "current_object" to currentObject,
         )
         t["bed_mesh"] = mapOf(
@@ -594,11 +617,14 @@ class MockPrinter(
         )
         if (hasScrews && !hideScrewStatus) t["screws_tilt_adjust"] = mapOf("error" to false, "max_deviation" to null, "results" to screwResults)
         t["filament_switch_sensor runout"] = mapOf("filament_detected" to filamentDetected, "enabled" to filamentSensorOn)
-        t["configfile"] = mapOf("settings" to MockData.settings(if (hasScrews) screws else emptyList(), screwThread), "save_config_pending" to saveConfigPending)
+        t["configfile"] = mapOf(
+            "settings" to MockData.settings(if (hasScrews) screws else emptyList(), screwThread), "save_config_pending" to saveConfigPending,
+            "save_config_pending_items" to if (saveConfigPending) pendingSections.associateWith { mapOf("version" to "1") } else emptyMap(),
+        )
         t.mapValues { (_, f) -> f.mapValues { js(it.value) } }
     }
 
-    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + MockData.macros.keys.map { "gcode_macro $it" } + tree().keys.filter { it != "configfile" }
+    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + (MockData.macros.keys - hiddenMacros).map { "gcode_macro $it" } + tree().keys.filter { it != "configfile" }
 
     fun jobJson(j: MockJob): JsonElement = js(
         mapOf(

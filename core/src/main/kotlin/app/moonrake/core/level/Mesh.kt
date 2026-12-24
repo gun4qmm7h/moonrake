@@ -66,7 +66,8 @@ object Meshes {
 
     /** One plain sentence: is this worth turning knobs for? [hasKnobs] is false when the printer has no knob guide. */
     fun meaning(r: MeshReport, hasKnobs: Boolean): String {
-        val tilt = Format.fixed(r.tilt, 2)
+        // The fitted plane can reach a little beyond the real points. More tilt than range would only confuse.
+        val tilt = Format.fixed(minOf(r.tilt, r.range), 2)
         val warp = Format.fixed(r.warp, 2)
         val knobs = if (hasKnobs) "Level the bed to fix that." else "The bed screws can fix that."
         return when {

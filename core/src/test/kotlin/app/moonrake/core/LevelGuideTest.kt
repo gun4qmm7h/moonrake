@@ -174,6 +174,54 @@ class LevelGuideTest {
         assertTrue(s.current != null)
     }
 
+    @Test fun `a bed still warm from the last print is measured straight away`() = Rig(pace = 5.0).run {
+        live()
+        printer.homed = "xyz"
+        printer.bedTemp = 66.0
+        until("a warm bed") { (it.status?.bed?.temperature ?: 0.0) > 62 && it.status?.toolhead?.allHomed == true }
+        // Klipper reports "Printing" for a moment after the command that sets the heater, together with the new target. That
+        // is the app itself, not somebody else.
+        guide.measure(heatTo = 60.0)
+        val s = level("a result") { !it.running && it.step != LevelStep.Prepare }
+        assertEquals(LevelStep.Results, s.step)
+        assertEquals(listOf("SET_HEATER_TEMPERATURE HEATER=heater_bed TARGET=60", "SCREWS_TILT_CALCULATE"), printer.lines.toList())
+    }
+
+    @Test fun `numbers are withdrawn when somebody else measures`() = Rig().run {
+        live()
+        printer.tilt(0.0, -0.4, 0.0, 0.3)
+        measure()
+        delay(300)
+        assertEquals("the status update that follows is our own", LevelStep.Results, guide.state.value.step)
+        // The connection comes back and reports the same results in full.
+        mock.drop()
+        until("the link is lost") { !it.live }
+        live()
+        delay(200)
+        assertEquals(LevelStep.Results, guide.state.value.step)
+        printer.turnKnob("front right", 20, true)
+        assertTrue(session.gcode("SCREWS_TILT_CALCULATE").ok)
+        val s = level("the withdrawal") { it.step is LevelStep.Failed }
+        assertEquals("The bed was measured again", failure(s).title)
+        assertNull(s.current)
+        assertEquals("and measuring here starts afresh", Trend.First, measure().trend)
+    }
+
+    @Test fun `old numbers are forgotten when the guide is opened again`() = Rig().run {
+        live()
+        printer.tilt(0.0, -0.4, 0.0, 0.3)
+        var later = 0L
+        val guide = LevelGuide(session, controls, scope) { now() + later }
+        guide.measure()
+        withTimeout(10_000) { guide.state.first { it.step == LevelStep.Results } }
+        later = LevelGuide.KEEP_MS - 60_000
+        guide.forgetOld()
+        assertEquals(LevelStep.Results, guide.state.value.step)
+        later = LevelGuide.KEEP_MS + 1_000
+        guide.forgetOld()
+        assertEquals(LevelState(), guide.state.value)
+    }
+
     @Test fun `heating switched off by someone else`() = Rig(pace = 20.0).run {
         live()
         guide.measure(heatTo = 90.0)

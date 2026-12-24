@@ -5,6 +5,7 @@ import app.moonrake.Graph
 import app.moonrake.core.control.Controls
 import app.moonrake.core.control.MotionLock
 import app.moonrake.core.level.LevelGuide
+import app.moonrake.core.level.MeshGuide
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.core.session.SessionState
@@ -45,6 +46,9 @@ class AppModel(val graph: Graph) {
     val files = FilesModel(this)
     val console = ConsoleModel(this)
     val history = HistoryModel(this)
+
+    /** Measures a bed mesh. Lives here so that it goes on counting while another screen is open. */
+    val mesh = MeshGuide(session, controls, scope, ::now)
 
     /** The clock that [MotionLock], link retry times and measurements use. */
     fun now(): Long = SystemClock.elapsedRealtime()

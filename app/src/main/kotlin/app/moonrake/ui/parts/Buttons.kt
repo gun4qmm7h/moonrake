@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -72,13 +74,18 @@ fun IconTap(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Mod
     ) { Icon(icon, label, Modifier.size(size), tint = if (enabled) tint else Ink.Off) }
 }
 
-/** A round button on a raised surface, for example an arrow of the jog pad. */
+/** A round button on a raised surface, for example an arrow of the jog pad. [caption] is a short text under the icon. */
 @Composable
-fun RoundTap(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: Dp = 64.dp, iconSize: Dp = 24.dp) {
-    Box(
+fun RoundTap(
+    icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, size: Dp = 64.dp, iconSize: Dp = 24.dp, tint: Color = Ink.Text, caption: String? = null,
+) {
+    Column(
         modifier.size(size).clip(CircleShape).background(if (enabled) Ink.Raised else Ink.Surface).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) Ink.Text else Ink.Off) }
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) tint else Ink.Off)
+        if (caption != null) Text(caption, Modifier.clearAndSetSemantics { }, style = Type.Tab, color = if (enabled) tint else Ink.Off, maxLines = 1)
+    }
 }
 
 /** Plain text that can be tapped, for less important actions. */

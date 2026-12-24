@@ -3,6 +3,7 @@ package app.moonrake.core
 import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.control.Gcode
 import app.moonrake.core.macros.Macro
+import app.moonrake.core.macros.FilamentMacros
 import app.moonrake.core.model.PrintState
 import app.moonrake.core.session.Outcome
 import app.moonrake.mock.MockFile
@@ -225,9 +226,28 @@ class ControlsTest {
         val s = until("the mesh") { it.status?.let { s -> s.mesh.loaded && s.saveConfigPending && !s.busy } == true }
         assertEquals(7, s.status!!.mesh.probed.size)
         assertEquals(Outcome.Done, controls.saveConfig())
-        val back = until("Klipper is back") { it.live && it.status?.let { s -> !s.saveConfigPending && s.mesh.loaded } == true }
-        assertEquals("default", back.status!!.mesh.profile)
-        assertEquals(listOf("G28", Gcode.MESH, Gcode.SAVE_CONFIG), printer.lines.toList())
+        val back = until("Klipper is back") { it.live && it.status?.saveConfigPending == false }
+        assertEquals("saved, but Klipper does not load it by itself", listOf("default"), back.status!!.mesh.profiles)
+        assertFalse(back.status.mesh.loaded)
+        assertEquals(Outcome.Done, controls.loadMesh("default"))
+        assertEquals("default", until("the saved mesh") { it.status?.mesh?.loaded == true }.status!!.mesh.profile)
+        assertEquals(listOf("G28", Gcode.MESH, Gcode.SAVE_CONFIG, "BED_MESH_PROFILE LOAD=default"), printer.lines.toList())
+    }
+
+    @Test fun `filament macros wait for a pause`() = Rig(pace = 50.0).run {
+        live()
+        val macros = FilamentMacros.of(state.info!!)
+        assertEquals("TEMP", FilamentMacros.heat(macros.load!!)!!.name)
+        assertEquals("UNLOAD_FILAMENT", macros.unload!!.name)
+        printer.printing("bracket_v4.gcode", 0.3)
+        until("printing") { it.status?.print?.state == PrintState.Printing }
+        refused(controls.filament(macros.unload!!, mapOf("TEMP" to "230")), "Pause the print first")
+        assertEquals(emptyList<String>(), printer.lines.toList())
+        printer.pauseNow()
+        until("paused") { it.status?.print?.state == PrintState.Paused }
+        assertEquals(Outcome.Done, controls.filament(macros.unload!!, mapOf("TEMP" to "230")))
+        assertEquals(listOf("UNLOAD_FILAMENT TEMP=230"), printer.lines.toList())
+        assertEquals(230.0, printer.nozzleTarget, 0.0)
     }
 
     @Test fun `Klipper can be started when its service is down, and only then`() = Rig().run {
