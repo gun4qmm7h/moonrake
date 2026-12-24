@@ -25,8 +25,8 @@ android {
         applicationId = "app.moonrake"
         minSdk = 31
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.1.0"
     }
 
     signingConfigs {
@@ -120,4 +120,6 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+    // Runs the drawing code of the G-code view on a software OpenGL ES, where the machine has one.
+    testImplementation(libs.jna)
 }
