@@ -243,7 +243,8 @@ class MockMoonraker(
                 synchronized(log) { log.addLast(entry(text("script").orEmpty(), "command")); trim() }
                 run(text("script").orEmpty())
             }
-            "printer.print.start" -> run("SDCARD_PRINT_FILE FILENAME=\"${text("filename")}\"")
+            // Moonraker escapes double quotes, and nothing else.
+            "printer.print.start" -> run("SDCARD_PRINT_FILE FILENAME=\"${text("filename").orEmpty().replace("\"", "\\\"")}\"")
             "printer.print.pause" -> run("PAUSE")
             "printer.print.resume" -> run("RESUME")
             "printer.print.cancel" -> run("CANCEL_PRINT")

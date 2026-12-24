@@ -52,7 +52,8 @@ fun JobSheet(ui: Ui, job: HistoryJob, onClose: () -> Unit) {
 
         if (job.result == JobResult.InProgress) return@Sheet
         if (!job.exists) {
-            Text("The file of this print is no longer on the printer, so it cannot be printed again.", style = Type.Small)
+            // Moonraker compares the dates too, so a newer file of the same name does not count.
+            Text("This file has been deleted or replaced since, so the print cannot be repeated.", style = Type.Small)
         } else {
             val problem = startProblem(ui, state, job.file)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

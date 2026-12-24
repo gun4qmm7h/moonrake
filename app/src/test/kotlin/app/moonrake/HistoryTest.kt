@@ -57,7 +57,7 @@ class HistoryTest : LibraryTest() {
     @Test fun `a file that is gone cannot be printed again`() {
         start(page = Page.History)
         press("deleted_part")
-        see("no longer on the printer")
+        see("deleted or replaced since")
         assertFalse(offersAgain())
         shoot("history_deleted")
         back()
@@ -65,7 +65,7 @@ class HistoryTest : LibraryTest() {
         assertTrue(offersAgain())
         printer.files.removeIf { it.path == "cable_clip.gcode" }
         mock.broadcast("notify_filelist_changed", null)
-        see("no longer on the printer")
+        see("deleted or replaced since")
         assertFalse(offersAgain())
     }
 
@@ -86,7 +86,7 @@ class HistoryTest : LibraryTest() {
     }
 
     @Test fun `a name that Klipper cannot open says so`() {
-        val name = "caf\u00E9 \"v2\" for Zo\u00EB & friends, a name that goes on and on until it no longer fits on two lines of any phone.gcode"
+        val name = "caf\u00E9 \"v2\" #1 for Zo\u00EB & friends, a name that goes on and on until it no longer fits on two lines of any phone.gcode"
         printer.files += MockFile(name)
         printer.history.add(0, MockJob("00005A", name, "error", 1_798_030_000.0, 1_798_030_020.0, 12.0, 20.0, 3.0))
         start(page = Page.History)

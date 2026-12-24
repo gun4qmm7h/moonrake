@@ -129,11 +129,15 @@ object Gcode {
         return t
     }
 
-    /** Moonraker puts the name into a G-code line itself, so a name that could break out of it is refused here. */
+    /**
+     * Moonraker puts the name between double quotes into a G-code line itself. It escapes double quotes in the name, but no
+     * backslashes, so a name with one of those could break out and is refused here. Klipper before version 0.13 cannot
+     * read # * and ; even between quotes.
+     */
     fun filePath(path: String): String {
         if (path.isBlank()) throw UnsafeInput("No file name")
         if (path.any { it.isISOControl() || it == '\u2028' || it == '\u2029' }) throw UnsafeInput("The file name contains a line break or control character")
-        if (path.any { it == '"' || it == '\\' || it in "#*;" }) throw UnsafeInput("Rename the file first: Klipper cannot open names with \" \\ # * or ;")
+        if (path.any { it in "\\#*;" }) throw UnsafeInput("Rename the file first: Klipper cannot open names with \\ # * or ;")
         if (path.split('/').any { it == ".." || it == "." }) throw UnsafeInput("Not a valid file path")
         return path.trimStart('/')
     }
