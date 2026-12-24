@@ -35,6 +35,7 @@ import app.moonrake.core.text.Format
 import app.moonrake.ui.Tab
 import app.moonrake.ui.Ui
 import app.moonrake.ui.bed.Fixed
+import app.moonrake.ui.bed.Pictured
 import app.moonrake.ui.parts.Ask
 import app.moonrake.ui.parts.ListRow
 import app.moonrake.ui.parts.Live
@@ -81,22 +82,26 @@ private fun ColumnScope.Objects(ui: Ui, status: Status, parts: List<Part>) {
     }
 
     val nozzle = status.livePosition.let { if (it.size < 2) null else Point(it[0], it[1]) }
-    if (parts.any { it.center != null }) {
-        Text("Tap an object that has failed. The printer leaves it out and finishes the rest.", style = Type.Label)
-        ObjectMap(
-            area, parts, if (choosing || ui.asking != null) picked else emptyList(), nozzle, spoken(parts),
-            { at, reach ->
+    val list: @Composable () -> Unit = { Column(Modifier.padding(top = 10.dp)) { for (p in parts) PartRow(p, area, key(p) in pending) { pick(p) } } }
+    if (parts.any { it.center != null }) Pictured(
+        above = { Text("Tap an object that has failed. The printer leaves it out and finishes the rest.", style = Type.Label) },
+        gap = 18.dp,
+        picture = {
+            ObjectMap(area, parts, if (choosing || ui.asking != null) picked else emptyList(), nozzle, spoken(parts), { at, reach ->
                 val near = Parts.at(left, at, reach)
                 if (near.size == 1) pick(near[0]) else if (near.isNotEmpty()) { picked = near.map { it.name }; choosing = true }
-            },
-            Modifier.padding(top = 18.dp),
-        )
+            })
+        },
+    ) {
         Row(Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(28.dp)) { crosshair(center) }
             Text("Nozzle", style = Type.Small)
         }
-    } else Text("The slicer did not say where the objects are, so pick a failed one by its name. The printer leaves it out and finishes the rest.", style = Type.Label)
-    Column(Modifier.padding(top = 10.dp)) { for (p in parts) PartRow(p, area, key(p) in pending) { pick(p) } }
+        list()
+    } else {
+        Text("The slicer did not say where the objects are, so pick a failed one by its name. The printer leaves it out and finishes the rest.", style = Type.Label)
+        list()
+    }
 
     val near = left.filter { it.name in picked }
     if (choosing && near.isNotEmpty()) Sheet("Which one?", { choosing = false }, "Tap it here or in the list.") {

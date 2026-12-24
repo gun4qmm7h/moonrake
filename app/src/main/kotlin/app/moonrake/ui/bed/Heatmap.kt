@@ -5,14 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,37 +74,36 @@ internal fun Heatmap(
     onPick: (Pair<Int, Int>?) -> Unit,
     said: String,
     modifier: Modifier = Modifier,
-) = Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+) {
     val cols = rows.first().size
     val pick by rememberUpdatedState(onPick)
     val chosen by rememberUpdatedState(picked)
     // The squares do not grow with the text size. The figures below them do, and so does the line for a tapped square.
-    Fixed {
-        val measurer = rememberTextMeasurer(rows.size * cols + 4)
-        Canvas(
-            Modifier.widthIn(max = if (rows.size > cols) TALLEST * (cols / rows.size.toFloat()) else TALLEST).fillMaxWidth().aspectRatio(cols / rows.size.toFloat())
-                .pointerInput(rows) {
+    Captioned(cols / rows.size.toFloat(), 380.dp, modifier, { shape ->
+        Fixed {
+            val measurer = rememberTextMeasurer(rows.size * cols + 4)
+            Canvas(
+                shape.pointerInput(rows) {
                     detectTapGestures { at ->
                         val cell = size.width / cols.toFloat()
                         val spot = (rows.lastIndex - (at.y / cell).toInt()).coerceIn(rows.indices) to (at.x / cell).toInt().coerceIn(0, cols - 1)
                         pick(if (spot == chosen) null else spot)
                     }
+                }.semantics { contentDescription = said },
+            ) {
+                val cell = size.width / cols
+                for ((r, row) in rows.withIndex()) for ((c, v) in row.withIndex()) {
+                    val spot = r to c
+                    val arrow = if (report.range < 0.005) null else if (spot == report.maxAt) "\u2191" else if (spot == report.minAt) "\u2193" else null
+                    square(measurer, Offset(c * cell, (rows.lastIndex - r) * cell), cell, v, HeatScale.color(HeatScale.part(v, report)), arrow, spot == picked)
                 }
-                .semantics { contentDescription = said },
-        ) {
-            val cell = size.width / cols
-            for ((r, row) in rows.withIndex()) for ((c, v) in row.withIndex()) {
-                val spot = r to c
-                val arrow = if (report.range < 0.005) null else if (spot == report.maxAt) "\u2191" else if (spot == report.minAt) "\u2193" else null
-                square(measurer, Offset(c * cell, (rows.lastIndex - r) * cell), cell, v, HeatScale.color(HeatScale.part(v, report)), arrow, spot == picked)
             }
         }
+    }) {
+        Box(Modifier.padding(top = 8.dp).size(44.dp, 4.dp).clip(CircleShape).background(Ink.Dim))
+        Text("Front", Modifier.padding(top = 4.dp), style = Type.Small)
     }
-    Box(Modifier.padding(top = 8.dp).size(44.dp, 4.dp).clip(CircleShape).background(Ink.Dim))
-    Text("Front", Modifier.padding(top = 4.dp), style = Type.Small)
 }
-
-private val TALLEST = 380.dp
 
 private fun DrawScope.square(measurer: TextMeasurer, at: Offset, cell: Float, v: Double, fill: Color, arrow: String?, picked: Boolean) {
     val gap = 1.dp.toPx()

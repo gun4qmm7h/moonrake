@@ -1,14 +1,9 @@
 package app.moonrake.ui.bed
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,10 +53,10 @@ fun BedMap(
     content: @Composable BedScope.() -> Unit = {},
 ) {
     val aspect = (area.width / area.depth).toFloat().coerceIn(0.2f, 5f)
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    Captioned(aspect, max, modifier, { shape ->
         Layout(
             content = { BedScope.content() },
-            modifier = Modifier.widthIn(max = if (aspect >= 1f) max else max * aspect).fillMaxWidth().aspectRatio(aspect).drawBehind {
+            modifier = shape.drawBehind {
                 val line = 1.dp.toPx()
                 val round = CornerRadius(20.dp.toPx())
                 val place = { p: Point -> area.place(p).let { Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat()) } }
@@ -85,8 +80,7 @@ fun BedMap(
                 }
             }
         }
-        Text(if (closeUp) "Toward the front" else "Front", Modifier.padding(top = 6.dp), style = Type.Small)
-    }
+    }) { Text(if (closeUp) "Toward the front" else "Front", Modifier.padding(top = 6.dp), style = Type.Small) }
 }
 
 /** Keeps the screen on, for pages that are read with both hands at the printer. */

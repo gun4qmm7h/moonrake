@@ -94,8 +94,7 @@ fun LevelScreen(ui: Ui) {
                     "Not during a print", "Measuring moves the nozzle across the whole bed. Come back once the print is over.", Glyphs.Level,
                 )
                 step is LevelStep.Failed -> Failure(step.failure, ui.model.controls.block(Act.LevelBed)) { ui.ask(measure(ui, level, status, screws, 0)) }
-                else -> {
-                    KnobMap(level, status, info, screws)
+                else -> Pictured({ KnobMap(level, status, info, screws) }) {
                     when (step) {
                         is LevelStep.Heating -> Warming(ui, step.target)
                         LevelStep.Homing -> Progress("Homing", "The printer finds its position first. Keep your hands clear.")
@@ -132,7 +131,7 @@ private fun KnobMap(level: LevelState, status: Status, info: PrinterInfo, screws
     val m = level.current
     val said = if (m == null) "Map of the bed with ${spots.size} knobs, seen from above, front at the bottom"
     else "Map of the bed, seen from above, front at the bottom. ${mm(m.spread)} between highest and lowest. The list below says what to do."
-    BedMap(area, Modifier.padding(top = 12.dp).clearAndSetSemantics { contentDescription = said }) {
+    BedMap(area, Modifier.clearAndSetSemantics { contentDescription = said }) {
         screws.screws.forEachIndexed { i, s ->
             val at = spots.getValue(s.key)
             val knob = m?.knobs?.firstOrNull { it.key == s.key }

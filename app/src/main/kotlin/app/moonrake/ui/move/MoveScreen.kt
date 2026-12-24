@@ -3,7 +3,6 @@ package app.moonrake.ui.move
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +34,7 @@ import app.moonrake.core.text.Format
 import app.moonrake.ui.Page
 import app.moonrake.ui.Ui
 import app.moonrake.ui.bed.KeepAwake
+import app.moonrake.ui.bed.Pictured
 import app.moonrake.ui.parts.Ask
 import app.moonrake.ui.parts.Asks
 import app.moonrake.ui.parts.Choice
@@ -63,11 +63,14 @@ fun MoveScreen(ui: Ui) {
     Screen(ui, "Move") {
         Live(ui, state) { status, info ->
             val left = secondsLeft(ui)
+            var step by remember { mutableDoubleStateOf(10.0) }
             KeepAwake(left > 0)
-            Axes(ui, status, left)
-            Filament(ui, state, status, info, left)
-            Hairline(Modifier.padding(top = 18.dp, bottom = 4.dp))
-            Others(ui, info)
+            Pictured({ Pad(ui, status, step, left) }, above = { Position(ui, status) }, gap = 16.dp) {
+                Axes(ui, status, step, { step = it }, left)
+                Filament(ui, state, status, info, left)
+                Hairline(Modifier.padding(top = 18.dp, bottom = 4.dp))
+                Others(ui, info)
+            }
         }
     }
 }
@@ -92,23 +95,33 @@ internal fun unlock(ui: Ui, status: Status): Ask {
 }
 
 @Composable
-private fun ColumnScope.Axes(ui: Ui, status: Status, left: Int) {
+private fun Position(ui: Ui, status: Status) {
+    val pending by ui.pending()
+    val enabled = ui.model.controls.block(Act.Home) == null && "home" !in pending
+    FigureBand(Modifier.padding(top = 6.dp)) { for (axis in "xyz") AxisCell(axis, status, enabled) { ui.ask(Asks.home(ui, "$axis")) } }
+}
+
+@Composable
+private fun Pad(ui: Ui, status: Status, step: Double, left: Int) {
+    val c = ui.model.controls
+    val ask = { ui.ask(unlock(ui, status)) }
+    JogPad(status, step, left, c.block(Act.Jog) == null, { axis, mm -> if (left > 0) ui.act(null) { c.jog(axis, mm) } else ask() }) { if (left > 0) c.lockMovement() else ask() }
+}
+
+/** What goes with the pad: the distance of one tap, homing, the lock, and why something is not possible. */
+@Composable
+private fun Axes(ui: Ui, status: Status, step: Double, onStep: (Double) -> Unit, left: Int) {
     val c = ui.model.controls
     val pending by ui.pending()
     val blocked = c.block(Act.Jog)
     val homeBlocked = c.block(Act.Home)
     val homing = "home" in pending
-    val open = left > 0
-    var step by remember { mutableDoubleStateOf(10.0) }
-
-    FigureBand(Modifier.padding(top = 6.dp)) { for (axis in "xyz") AxisCell(axis, status, homeBlocked == null && !homing) { ui.ask(Asks.home(ui, "$axis")) } }
-    JogPad(status, step, left, blocked == null, { axis, mm -> if (open) ui.act(null) { c.jog(axis, mm) } else ui.ask(unlock(ui, status)) }) { if (open) c.lockMovement() else ui.ask(unlock(ui, status)) }
-    Choice(STEPS, step, { step = it }, ::mm, Modifier.padding(top = 14.dp), enabled = blocked == null)
+    Choice(STEPS, step, onStep, ::mm, Modifier.padding(top = 14.dp), enabled = blocked == null)
 
     val homed = status.toolhead.allHomed
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillButton(if (homing) "Homing" else "Home all", { ui.ask(Asks.home(ui)) }, Modifier.weight(1f), if (homed) Pill.Quiet else Pill.Primary, Glyphs.Home, enabled = homeBlocked == null || homing, busy = homing)
-        if (open) PillButton("Lock", c::lockMovement, Modifier.weight(1f), icon = Glyphs.Lock)
+        if (left > 0) PillButton("Lock", c::lockMovement, Modifier.weight(1f), icon = Glyphs.Lock)
         else PillButton("Unlock", { ui.ask(unlock(ui, status)) }, Modifier.weight(1f), if (homed) Pill.Primary else Pill.Quiet, Glyphs.Unlock, enabled = blocked == null)
     }
     val reason = when {

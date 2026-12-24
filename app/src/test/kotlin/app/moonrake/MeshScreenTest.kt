@@ -16,6 +16,7 @@ import app.moonrake.ui.bed.HeatScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -180,5 +181,15 @@ class MeshScreenTest : UiTest() {
         open(fontScale = 1.6f)
         see("Mostly tilt")
         shoot("mesh_large_text")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `on its side`() {
+        printer.setMesh("default", tilted)
+        open()
+        see("Mostly tilt: ")
+        shoot("mesh_landscape")
+        button("Measure a new mesh").performScrollTo()
+        shoot("mesh_landscape_end")
     }
 }

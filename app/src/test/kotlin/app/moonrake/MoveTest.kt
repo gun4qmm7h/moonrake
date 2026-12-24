@@ -1,12 +1,16 @@
 package app.moonrake
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.Lifecycle
+import androidx.test.ext.junit.rules.ActivityScenarioRule
 import app.moonrake.ui.Page
 import app.moonrake.ui.Tab
 import app.moonrake.ui.move.down
@@ -14,6 +18,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
@@ -35,6 +40,15 @@ class MoveTest : UiTest() {
 
     /** The app's clock stands still in tests unless it is moved. */
     private fun later(seconds: Long) = ShadowSystemClock.advanceBy(Duration.ofSeconds(seconds))
+
+    /** The display goes dark or another app comes to the front, and then back. */
+    @Suppress("UNCHECKED_CAST")
+    private fun away(meanwhile: () -> Unit) {
+        val app = (compose as AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity>).activityRule.scenario
+        app.moveToState(Lifecycle.State.CREATED)
+        meanwhile()
+        app.moveToState(Lifecycle.State.RESUMED)
+    }
 
     private fun quick(name: String) = compose.onNode(hasClickAction() and hasContentDescription(name)).performClick()
     private fun has(name: String) = compose.onAllNodes(hasClickAction() and (hasText(name) or hasContentDescription(name))).fetchSemanticsNodes().isNotEmpty()
@@ -129,6 +143,17 @@ class MoveTest : UiTest() {
         assertEquals(Page.Level, nav.page)
         assertFalse("another page", open)
         assertEquals(before, moves.size)
+    }
+
+    @Test fun `it locks when the display goes dark`() {
+        homed()
+        show()
+        unlock()
+        away { assertFalse(open) }
+        see("Movement is locked")
+        quick("Nozzle 10 mm to the left")
+        see("Unlock movement?")
+        nothingSent()
     }
 
     @Test fun `large steps stay small for Z, and no move goes past the limits`() {
@@ -281,5 +306,15 @@ class MoveTest : UiTest() {
         shoot("move_large_text")
         compose.onNode(hasClickAction() and hasText("Turn the motors off")).performScrollTo()
         shoot("move_large_text_end")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `on its side`() {
+        homed(); hot()
+        show()
+        unlock()
+        shoot("move_landscape")
+        compose.onNode(hasClickAction() and hasText("Turn the motors off")).performScrollTo()
+        shoot("move_landscape_end")
     }
 }

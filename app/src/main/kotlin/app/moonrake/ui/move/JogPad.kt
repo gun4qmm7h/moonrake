@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,14 +57,14 @@ private enum class Arrow(val axis: Char, val sign: Int, val x: Int, val y: Int, 
  * [onMove] is called in both cases and decides what a tap does.
  */
 @Composable
-internal fun ColumnScope.JogPad(status: Status, step: Double, left: Int, allowed: Boolean, onMove: (axis: Char, mm: Double) -> Unit, onLock: () -> Unit) {
+internal fun JogPad(status: Status, step: Double, left: Int, allowed: Boolean, onMove: (axis: Char, mm: Double) -> Unit, onLock: () -> Unit) {
     val open = left > 0
     val ink = if (open) Ink.Text else Ink.Dim
     val z = minOf(step, Z_MOST)
     val lower = down(z, status.toolhead.position.getOrNull(2))
     // Directions on the printer do not turn around in right-to-left languages, so everything here is placed absolutely.
     Row(
-        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 364.dp).fillMaxWidth().padding(top = 16.dp),
+        Modifier.widthIn(max = 364.dp).fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Ring(if (open) left * 1000f / MotionLock.HOLD_MS else null, if (left in 1..10) Ink.Amber else Ink.Silver, Modifier.weight(1f)) { scale ->

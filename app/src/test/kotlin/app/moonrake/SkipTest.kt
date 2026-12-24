@@ -17,6 +17,7 @@ import app.moonrake.ui.Tab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 class SkipTest : UiTest() {
     private fun box(name: String, x: Double, y: Double, w: Double, d: Double = w) =
@@ -164,5 +165,16 @@ class SkipTest : UiTest() {
         tap("Peg 1")
         see("Skip number 2?")
         shoot("skip_large_text_confirm")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `on its side`() {
+        open()
+        see("Printing now")
+        shoot("skip_landscape")
+        touch(82.0, 117.5)
+        see("Skip number 2?")
+        shoot("skip_landscape_confirm")
+        nothingSent()
     }
 }

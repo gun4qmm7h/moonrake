@@ -96,20 +96,23 @@ private fun save(ui: Ui) = Ask(
 private fun ColumnScope.Running(step: MeshStep) {
     val p = step as? MeshStep.Probing
     val total = p?.total
-    Ring(if (p != null && total != null && total > 0) p.done / total.toFloat() else null, Ink.Silver, Modifier.padding(top = 60.dp)) {
-        Column(Modifier.align(Alignment.Center).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (p == null) Text("Homing", style = Type.Heading)
-            else if (p.done == 0) Text("Measuring", style = Type.Heading)
-            else {
-                Text("${p.done}", style = Type.Huge)
-                Text(if (total != null) "of $total points" else "points", style = Type.Label)
+    Pictured({
+        Ring(if (p != null && total != null && total > 0) p.done / total.toFloat() else null, Ink.Silver) {
+            Column(Modifier.align(Alignment.Center).semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) {
+                if (p == null) Text("Homing", style = Type.Heading)
+                else if (p.done == 0) Text("Measuring", style = Type.Heading)
+                else {
+                    Text("${p.done}", style = Type.Huge)
+                    Text(if (total != null) "of $total points" else "points", style = Type.Label)
+                }
             }
         }
+    }, gap = 60.dp) {
+        Text(
+            "Keep your hands clear. Klipper cannot break this off, so only the emergency stop ends it early.",
+            Modifier.fillMaxWidth().padding(top = 36.dp, start = 16.dp, end = 16.dp), style = Type.Label, textAlign = TextAlign.Center,
+        )
     }
-    Text(
-        "Keep your hands clear. Klipper cannot break this off, so only the emergency stop ends it early.",
-        Modifier.fillMaxWidth().padding(top = 36.dp, start = 16.dp, end = 16.dp), style = Type.Label, textAlign = TextAlign.Center,
-    )
 }
 
 @Composable
@@ -151,36 +154,37 @@ private fun ColumnScope.Loaded(ui: Ui, status: Status, info: PrinterInfo, mesh: 
     var choosing by remember { mutableStateOf(false) }
     // Measured twice means that knobs were turned in between.
     val outdated = level.previous != null && (level.current?.takenAt ?: 0) > since
-
-    Heatmap(mesh.probed, report, picked, { picked = it }, said(mesh, report), Modifier.padding(top = 12.dp))
-    HeatLegend(Modifier.padding(top = 12.dp))
-    picked?.let { (r, c) -> Text(spot(mesh, r, c), Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.Body, textAlign = TextAlign.Center) }
-    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        ValueCell(Format.signed(report.min, 2), "\u2193 Lowest")
-        ValueCell(Format.signed(report.max, 2), "\u2191 Highest")
-        ValueCell(Format.fixed(report.range, 2) + " mm", "Range")
-    }
-    if (outdated) Note("The bed was leveled after this mesh was measured, so it no longer fits. Measure a new one.", warn = true)
-    else {
-        Text(Meshes.meaning(report, info.hasScrews), Modifier.padding(top = 14.dp), style = Type.Body)
-        if (Meshes.isPartial(mesh)) Note("This mesh covers only the area of one print, so it says little about the rest of the bed.")
-        if (info.hasScrews && report.tilt > 0.10) ListRow(
-            "Level the bed", Modifier.padding(top = 4.dp), "Which knobs to turn, and how far", Glyphs.Level, onClick = { ui.nav.open(Page.Level) }, trailing = { Icon(Glyphs.Next, null, Modifier.size(20.dp), tint = Ink.Dim) },
-        )
-    }
     val others = mesh.profiles - mesh.profile
-    if (others.isNotEmpty()) ListRow(
-        "Other saved meshes", detail = others.joinToString(), icon = Glyphs.Mesh, onClick = { choosing = true }, trailing = { Icon(Glyphs.Next, null, Modifier.size(20.dp), tint = Ink.Dim) },
-    )
     val blocked = ui.model.controls.block(Act.MeshCalibrate)
-    val unsaved = status.meshUnsaved && !outdated
-    if (unsaved) Note("Not saved yet. Klipper forgets this mesh when it restarts.")
-    val again = { ui.ask(measure(ui, status, info)) }
-    Action(blocked) {
-        if (unsaved) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton("Save", { ui.ask(save(ui)) }, Modifier.weight(1f), Pill.Primary, Glyphs.Check, enabled = blocked == null, busy = "save" in pending)
-            PillButton("Measure again", again, Modifier.weight(1f), enabled = blocked == null && "save" !in pending)
-        } else PillButton("Measure a new mesh", again, Modifier.fillMaxWidth(), Pill.Primary, Glyphs.Refresh, enabled = blocked == null)
+
+    Pictured({ Heatmap(mesh.probed, report, picked, { picked = it }, said(mesh, report)) }) {
+        HeatLegend(Modifier.padding(top = 12.dp))
+        picked?.let { (r, c) -> Text(spot(mesh, r, c), Modifier.fillMaxWidth().padding(top = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = Type.Body, textAlign = TextAlign.Center) }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            ValueCell(Format.signed(report.min, 2), "\u2193 Lowest")
+            ValueCell(Format.signed(report.max, 2), "\u2191 Highest")
+            ValueCell(Format.fixed(report.range, 2) + " mm", "Range")
+        }
+        if (outdated) Note("The bed was leveled after this mesh was measured, so it no longer fits. Measure a new one.", warn = true)
+        else {
+            Text(Meshes.meaning(report, info.hasScrews), Modifier.padding(top = 14.dp), style = Type.Body)
+            if (Meshes.isPartial(mesh)) Note("This mesh covers only the area of one print, so it says little about the rest of the bed.")
+            if (info.hasScrews && report.tilt > 0.10) ListRow(
+                "Level the bed", Modifier.padding(top = 4.dp), "Which knobs to turn, and how far", Glyphs.Level, onClick = { ui.nav.open(Page.Level) }, trailing = { Icon(Glyphs.Next, null, Modifier.size(20.dp), tint = Ink.Dim) },
+            )
+        }
+        if (others.isNotEmpty()) ListRow(
+            "Other saved meshes", detail = others.joinToString(), icon = Glyphs.Mesh, onClick = { choosing = true }, trailing = { Icon(Glyphs.Next, null, Modifier.size(20.dp), tint = Ink.Dim) },
+        )
+        val unsaved = status.meshUnsaved && !outdated
+        if (unsaved) Note("Not saved yet. Klipper forgets this mesh when it restarts.")
+        val again = { ui.ask(measure(ui, status, info)) }
+        Action(blocked) {
+            if (unsaved) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Save", { ui.ask(save(ui)) }, Modifier.weight(1f), Pill.Primary, Glyphs.Check, enabled = blocked == null, busy = "save" in pending)
+                PillButton("Measure again", again, Modifier.weight(1f), enabled = blocked == null && "save" !in pending)
+            } else PillButton("Measure a new mesh", again, Modifier.fillMaxWidth(), Pill.Primary, Glyphs.Refresh, enabled = blocked == null)
+        }
     }
     if (choosing) Sheet("Saved meshes", { choosing = false }, blocked) {
         Column {

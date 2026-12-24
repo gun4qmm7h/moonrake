@@ -14,6 +14,10 @@ import app.moonrake.ui.Page
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** The Pixel 8 on its side. */
+internal const val ON_ITS_SIDE = "w914dp-h411dp-land-420dpi"
 
 class LevelScreenTest : UiTest() {
     private val guide get() = graph.guide
@@ -182,5 +186,13 @@ class LevelScreenTest : UiTest() {
         measured(fontScale = 1.6f)
         see("Back left: turn counterclockwise")
         shoot("level_large_text")
+    }
+
+    @Config(qualifiers = ON_ITS_SIDE)
+    @Test fun `on its side`() {
+        measured()
+        shoot("level_landscape")
+        button("Measure again").performScrollTo()
+        shoot("level_landscape_end")
     }
 }
