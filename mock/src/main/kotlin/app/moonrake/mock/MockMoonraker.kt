@@ -112,7 +112,18 @@ class MockMoonraker(
 
     /** The host is gone: nothing accepts connections until [up]. */
     fun down() { drop(); server?.close(); server = null }
-    fun up() { muted = false; start(port) }
+    fun up() {
+        muted = false
+        val end = System.nanoTime() + 10_000_000_000
+        while (true) try {
+            start(port)
+            return
+        } catch (e: java.net.BindException) {
+            // While nobody listened, some connection on this machine was given the port as its own end. It is soon free again.
+            if (System.nanoTime() > end) throw e
+            Thread.sleep(50)
+        }
+    }
 
     override fun close() { down(); printer.close() }
 
