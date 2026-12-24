@@ -58,10 +58,11 @@ internal fun ConsoleEntry(ui: Ui, online: Boolean, info: PrinterInfo?, recent: L
     // Completing makes sense only at the end of the line.
     val typing = focused && draft.text.isNotBlank() && draft.selection.min == draft.text.length
     val offers = remember(earlier, typing, draft.text, info, recent) {
-        if (earlier) recent.map { Suggestion(it, it) } else if (typing) Completion.of(draft.text, info, recent) else emptyList()
+        if (earlier) recent.map { Suggestion(it, it, recent = true) } else if (typing) Completion.of(draft.text, info, recent) else emptyList()
     }
     Column {
-        if (offers.isNotEmpty()) key(earlier, draft.text) { Offers(offers) { model.fill(it.line); earlier = false } }
+        // The field gets its room first. On a phone lying on its side, the keyboard leaves little more than that.
+        if (offers.isNotEmpty()) key(earlier, draft.text) { Offers(offers, Modifier.weight(1f, fill = false)) { model.fill(it.line); earlier = false } }
         Field(
             draft, { if (it.text != draft.text) earlier = false; model.draft = it }, "Command",
             Modifier.padding(top = 8.dp, bottom = 8.dp).onFocusChanged { focused = it.hasFocus }, placeholder = "Command", style = Type.Mono.copy(fontSize = Type.Body.fontSize, lineHeight = Type.Body.lineHeight),
@@ -80,16 +81,19 @@ internal fun ConsoleEntry(ui: Ui, online: Boolean, info: PrinterInfo?, recent: L
 
 /** The best match is at the bottom, next to the field. */
 @Composable
-private fun Offers(offers: List<Suggestion>, onPick: (Suggestion) -> Unit) {
+private fun Offers(offers: List<Suggestion>, modifier: Modifier, onPick: (Suggestion) -> Unit) {
     Hairline()
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 232.dp), rememberLazyListState(), contentPadding = PaddingValues(vertical = 4.dp), reverseLayout = true) {
+    LazyColumn(modifier.fillMaxWidth().heightIn(max = 232.dp), rememberLazyListState(), contentPadding = PaddingValues(vertical = 4.dp), reverseLayout = true) {
         items(offers) { o ->
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPick(o) }.heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onPick(o) }.heightIn(min = 48.dp).padding(vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(MARK_GAP), verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(o.label, style = Type.Mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (o.help != null) Text(o.help.orEmpty(), style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Mark(if (o.recent) Glyphs.History else null, if (o.recent) "Sent before" else null)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(o.label, style = Type.Mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (o.help != null) Text(o.help.orEmpty(), style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

@@ -31,11 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.moonrake.core.console.ConsoleLine
 import app.moonrake.ui.parts.PillButton
 import app.moonrake.ui.parts.Spinner
@@ -61,6 +64,22 @@ internal fun rememberReading(): Reading {
     val near = with(LocalDensity.current) { 24.dp.roundToPx() }
     val seen = rememberSaveable { mutableLongStateOf(0) }
     return remember(list, near) { Reading(list, near, seen) }
+}
+
+/** Space between a mark and the text next to it. */
+internal val MARK_GAP = 8.dp
+
+/**
+ * The small sign to the left of a line. It grows with the text and always takes the same room, so that all text on this
+ * screen starts in one column. With a [label] but no [icon] it is a spinner.
+ */
+@Composable
+internal fun Mark(icon: ImageVector?, label: String?, tint: Color = Ink.Dim) {
+    val size = with(LocalDensity.current) { 16.sp.toDp() }
+    val room = Modifier.width(size).height(with(LocalDensity.current) { Type.Mono.lineHeight.toDp() })
+    Box(if (label == null) room else room.clearAndSetSemantics { contentDescription = label }, Alignment.Center) {
+        if (icon != null) Icon(icon, null, Modifier.size(size), tint = tint) else if (label != null) Spinner(size = size * 0.8f)
+    }
 }
 
 /** The lines, newest at the bottom. [running] are those the printer is still busy with. */
@@ -97,15 +116,13 @@ private fun busy(lines: List<ConsoleLine>, running: List<String>): Set<Long> {
 private fun Line(line: ConsoleLine, busy: Boolean) = Row(
     // A command stands a little apart from the answer to the one before.
     Modifier.fillMaxWidth().padding(top = if (line.kind == ConsoleLine.Kind.Sent) 12.dp else 3.dp, bottom = 3.dp).semantics(mergeDescendants = true) { },
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    horizontalArrangement = Arrangement.spacedBy(MARK_GAP),
 ) {
-    val mark = Modifier.height(with(LocalDensity.current) { Type.Mono.lineHeight.toDp() }).width(14.dp)
-    Box(if (busy) mark.clearAndSetSemantics { contentDescription = "Running" } else mark, Alignment.Center) {
-        when {
-            busy -> Spinner(size = 12.dp)
-            line.kind == ConsoleLine.Kind.Sent -> Icon(Glyphs.Next, "Sent", Modifier.size(14.dp), tint = Ink.Dim)
-            line.kind == ConsoleLine.Kind.Error -> Icon(Glyphs.Warning, "Error", Modifier.size(14.dp), tint = Ink.Red)
-        }
+    when {
+        busy -> Mark(null, "Running")
+        line.kind == ConsoleLine.Kind.Sent -> Mark(Glyphs.Next, "Sent")
+        line.kind == ConsoleLine.Kind.Error -> Mark(Glyphs.Warning, "Error", Ink.Red)
+        else -> Mark(null, null)
     }
     SelectionContainer(Modifier.weight(1f)) {
         Text(

@@ -3,6 +3,7 @@ package app.moonrake
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -75,6 +77,9 @@ abstract class LibraryTest : UiTest() {
 
     /** Lets real time pass, to be sure that something does not happen. */
     fun rest(ms: Long = 300) { Thread.sleep(ms); compose.waitForIdle() }
+
+    /** Presses a button without touching it, like a screen reader. No highlight is left in the next picture then. */
+    fun press(name: String) { top(name).performSemanticsAction(SemanticsActions.OnClick); compose.waitForIdle() }
 
     /** The button that starts a print in the confirmation. */
     val start: String get() = Asks.startPrint(Ui(graph.model, nav), "x.gcode").yes

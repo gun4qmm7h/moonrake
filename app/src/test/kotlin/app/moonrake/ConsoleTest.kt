@@ -23,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 
 class ConsoleTest : LibraryTest() {
     private val entry: SemanticsNodeInteraction get() = compose.onNode(hasSetTextAction() and hasContentDescription("Command"))
@@ -31,7 +32,7 @@ class ConsoleTest : LibraryTest() {
 
     private fun count(text: String) = compose.onAllNodes(hasText(text, substring = true) and !hasSetTextAction()).fetchSemanticsNodes().size
     private fun marked(text: String, mark: String) = until("\"$text\" is marked with \"$mark\"") { compose.onAllNodes(hasText(text, substring = true) and hasContentDescription(mark)).fetchSemanticsNodes().isNotEmpty() }
-    private fun enter(line: String) { type("Command", line); tapTop("Send") }
+    private fun enter(line: String) { type("Command", line); entry.performImeAction() }
 
     /** Something said by the printer that no command of the app caused. */
     private fun says(vararg lines: String) = lines.forEach { l -> mock.printer.onResponse(l) }
@@ -54,8 +55,7 @@ class ConsoleTest : LibraryTest() {
         see("echo: hello")
         marked("m117 hello", "Sent")
         assertEquals("", typed)
-        type("Command", " status ")
-        entry.performImeAction()
+        enter(" status ")
         see("Klipper state: Ready")
         rest()
         assertEquals(listOf("m117 hello", "status"), sent)
@@ -83,12 +83,16 @@ class ConsoleTest : LibraryTest() {
     }
 
     @Test fun `completion from the printer's own list, which sends nothing`() {
+        session()
+        val before = sent
         start(Tab.Console)
-        type("Command", "scr")
-        see("Tool to help adjust bed leveling screws")
+        see("Must home axis first")
+        type("Command", "set")
+        see("Sets a heater temperature")
         shoot("console_completion")
-        tap("SCREWS_TILT_CALCULATE")
-        assertEquals("SCREWS_TILT_CALCULATE ", typed)
+        type("Command", "mesh")
+        tap("BED_MESH_CALIBRATE")
+        assertEquals("BED_MESH_CALIBRATE ", typed)
         type("Command", "load")
         see("Heat and feed filament"); see("Heat and pull the filament out")
         tap("LOAD_FILAMENT")
@@ -96,15 +100,14 @@ class ConsoleTest : LibraryTest() {
         tap("TEMP=")
         assertEquals("LOAD_FILAMENT TEMP=", typed)
         gone("Default 200")
-        type("Command", "zzz")
-        nothingSent(); nothingChanged()
+        assertEquals(before, sent); nothingChanged()
     }
 
     @Test fun `earlier commands can be picked again`() {
         start(Tab.Console)
         enter("M117 first"); see("echo: first")
         enter("M118 second"); see("echo: second")
-        tap("Earlier commands")
+        press("Earlier commands")
         shoot("console_earlier")
         assertEquals("in the log and in the list", 2, count("M117 first"))
         compose.onNode(hasText("M117 first") and hasClickAction()).performClick()
@@ -369,6 +372,19 @@ class ConsoleTest : LibraryTest() {
         shoot("console_keyboard")
         keyboard(0)
         see("Macros")
+    }
+
+    @Test fun `on its side, with the keyboard open, the field stays in view`() {
+        RuntimeEnvironment.setQualifiers("w914dp-h411dp-land-420dpi")
+        session()
+        start(Tab.Console)
+        see("Must home axis first")
+        keyboard(200)
+        type("Command", "set")
+        see("Sets a heater temperature")
+        val at = entry.getBoundsInRoot()
+        assertTrue("$at", at.bottom <= (411 - 200).dp && at.bottom - at.top >= 48.dp)
+        shoot("console_on_its_side")
     }
 
     @Test fun `an ordinary session`() {
