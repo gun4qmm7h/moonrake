@@ -371,6 +371,15 @@ class PrinterSession(
         return c.rpc.call(method, params, timeoutMs)
     }
 
+    /**
+     * Reads the console lines that Moonraker has stored. They arrive as [SessionEvent.ConsoleStore], placed exactly
+     * between the live lines they already include and those they do not. Throws [RpcException].
+     */
+    suspend fun readConsole(count: Int) {
+        val c = open ?: throw RpcException.NotSent()
+        c.rpc.call("server.gcode_store", buildJsonObject { put("count", count) }, timings.call) { _events.tryEmit(SessionEvent.ConsoleStore(it)) }
+    }
+
     /** Reads a fresh set of status objects, whatever is currently followed. */
     suspend fun query(objects: JsonObject): JsonObject =
         call("printer.objects.query", buildJsonObject { put("objects", objects) }).obj()?.obj("status") ?: JsonObject(emptyMap())

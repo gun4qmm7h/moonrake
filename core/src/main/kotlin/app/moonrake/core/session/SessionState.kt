@@ -7,6 +7,7 @@ import app.moonrake.core.model.Status
 import app.moonrake.core.print.PrintProgress
 import app.moonrake.core.print.Progress
 import app.moonrake.core.rpc.LinkError
+import kotlinx.serialization.json.JsonElement
 
 /** The connection to Moonraker, separate from Klipper's own state. */
 sealed interface Link {
@@ -44,6 +45,9 @@ data class SessionState(
 sealed interface SessionEvent {
     /** A line from Klipper, or one that this app sent. */
     data class Console(val text: String, val sent: Boolean) : SessionEvent
+
+    /** The answer to [PrinterSession.readConsole]: everything said up to this point, replacing earlier lines. */
+    data class ConsoleStore(val store: JsonElement) : SessionEvent
     data object FilesChanged : SessionEvent
     data object HistoryChanged : SessionEvent
     data object Synced : SessionEvent
