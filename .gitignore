@@ -1,0 +1,24 @@
+# Build output
+/.gradle/
+/build/
+/app/build/
+/.kotlin/
+/captures/
+*.apk
+*.aab
+*.hprof
+
+# Local machine
+local.properties
+.idea/
+*.iml
+.DS_Store
+__pycache__/
+*.pyc
+
+# Never commit signing material
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing.properties
