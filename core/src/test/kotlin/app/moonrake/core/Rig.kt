@@ -64,6 +64,12 @@ class Rig(pace: Double = 200.0, tickMs: Long = 20, apiKey: String? = null, key: 
 
     suspend fun live() = until("a live connection") { it.live }
 
+    /** Another client, such as Mainsail, starts a print. Klipper gets to it once it is through with what it is doing. */
+    fun startElsewhere(path: String) = printer.script("SDCARD_PRINT_FILE FILENAME=\"$path\"") {}
+
+    /** How many scripts this app has sent, whether or not Klipper has got to them yet. */
+    val scripts: Int get() = mock.called("printer.gcode.script")
+
     /** Requests that change something. A test that expects none looks here. */
     val changes: List<String>
         get() = mock.calls.map { it.method }.filter { it.startsWith("printer.print") || it.startsWith("printer.gcode.script") || it == "printer.emergency_stop" || it.endsWith("restart") || it.endsWith("delete_file") }

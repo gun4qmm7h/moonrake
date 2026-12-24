@@ -15,6 +15,8 @@ enum class Act {
  * the moment of sending, because the state can change between drawing a button and pressing it.
  */
 object Rules {
+    const val PRINTING = "Not while a print is running"
+
     /**
      * Null when allowed, otherwise the reason in plain words. [ownMove] is true while the printer is only busy with a
      * jog or extrusion from this app, which must not block the next one.
@@ -26,23 +28,23 @@ object Rules {
         val paused = p == PrintState.Paused
         val busy = status.busy && !ownMove
         return when (act) {
-            Act.Jog -> if (p.active) "Not while a print is running" else if (busy) "The printer is busy" else null
-            Act.Home -> if (p.active) "Not while a print is running" else if (status.busy) "The printer is busy" else null
+            Act.Jog -> if (p.active) PRINTING else if (busy) "The printer is busy" else null
+            Act.Home -> if (p.active) PRINTING else if (status.busy) "The printer is busy" else null
             // Changing filament during a pause needs the extruder, so only a moving print blocks these two.
             Act.Extrude -> when {
-                printing -> "Not while a print is running"
+                printing -> PRINTING
                 !info.hasExtruder -> "No extruder"
                 busy -> "The printer is busy"
                 !hotEnough(status, info) -> "Nozzle is below ${info.minExtrudeTemp.toInt()}\u00B0"
                 else -> null
             }
             Act.Filament -> if (printing) "Pause the print first" else if (status.busy) "The printer is busy" else null
-            Act.MotorsOff -> if (p.active) "Not while a print is running" else if (status.busy) "The printer is busy" else null
+            Act.MotorsOff -> if (p.active) PRINTING else if (status.busy) "The printer is busy" else null
             Act.StartPrint -> if (printing || paused) "A print is already running" else if (status.busy) "The printer is busy" else null
             Act.MeshCalibrate, Act.LevelBed, Act.MeshLoad, Act.HeatBedForLevel ->
-                if (p.active) "Not while a print is running" else if (status.busy && act != Act.HeatBedForLevel) "The printer is busy" else null
-            Act.SaveConfig -> if (p.active) "Not while a print is running: Klipper restarts" else if (status.busy) "The printer is busy" else null
-            Act.Restart -> if (p.active) "Not while a print is running" else null
+                if (p.active) PRINTING else if (status.busy && act != Act.HeatBedForLevel) "The printer is busy" else null
+            Act.SaveConfig -> if (p.active) "$PRINTING: Klipper restarts" else if (status.busy) "The printer is busy" else null
+            Act.Restart -> if (p.active) PRINTING else null
             Act.Pause -> if (printing) null else "Nothing is printing"
             Act.Resume -> if (paused) null else "The print is not paused"
             Act.Cancel -> if (p.active) null else "Nothing is printing"

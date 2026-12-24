@@ -4,6 +4,11 @@ import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.alerts.OwnAct
 import app.moonrake.core.files.Files
 import app.moonrake.core.macros.Macro
+import app.moonrake.core.model.PrintState
+import app.moonrake.core.model.bool
+import app.moonrake.core.model.obj
+import app.moonrake.core.model.str
+import app.moonrake.core.rpc.RpcException
 import app.moonrake.core.session.Outcome
 import app.moonrake.core.session.PrinterSession
 import kotlinx.coroutines.CoroutineScope
@@ -14,8 +19,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 /**
  * Everything the app can make the printer do. Each action checks [Rules] again right before sending, and movement also
@@ -185,23 +192,38 @@ class Controls(
 
     suspend fun calibrateMesh(): Outcome {
         refuse(Act.MeshCalibrate)?.let { return it }
-        if (s.status?.toolhead?.allHomed != true) {
-            home().let { if (!it.ok) return it }
-            // Homing takes a while, and somebody else may have started a print in the meantime.
-            if (s.status?.print?.state?.active == true) return Outcome.Refused("Not while a print is running")
+        if (s.status?.toolhead?.allHomed != true) home().let { if (!it.ok) return it }
+        return refuseIfPrinting() ?: send { Gcode.MESH }
+    }
+
+    /**
+     * Null while nothing is printing, asked from Klipper itself right before a step that would ruin a print. Its regular
+     * reports come four times a second, which is too slow after homing: a print that somebody else started in the meantime
+     * had to wait for the homing and begins at the very moment it is over. The next command would then run in the middle
+     * of that print.
+     */
+    suspend fun refuseIfPrinting(): Outcome? {
+        val now = try {
+            session.query(PRINT)
+        } catch (e: RpcException.Refused) {
+            return Outcome.Refused(e.message ?: "The printer refused.")
+        } catch (_: RpcException) {
+            return Outcome.NotSent("The printer is not answering. Nothing more was sent.")
         }
-        return send { Gcode.MESH }
+        // The file counts as active a moment before the print says so.
+        val active = now.obj("virtual_sdcard")?.bool("is_active") == true || PrintState.of(now.obj("print_stats")?.str("state")).active
+        return if (active) Outcome.Refused(Rules.PRINTING) else null
     }
 
     suspend fun loadMesh(profile: String): Outcome = refuse(Act.MeshLoad) ?: send { Gcode.meshLoad(profile) }
     suspend fun clearMesh(): Outcome = refuse(Act.MeshLoad) ?: send { Gcode.MESH_CLEAR }
 
     /** Klipper writes its config and restarts, which cuts the answer off. That counts as done. */
-    suspend fun saveConfig(): Outcome = refuse(Act.SaveConfig) ?: restarting(send { Gcode.SAVE_CONFIG })
+    suspend fun saveConfig(): Outcome = refuse(Act.SaveConfig) ?: refuseIfPrinting() ?: restarting(send { Gcode.SAVE_CONFIG })
 
     suspend fun restart(firmware: Boolean): Outcome {
         if (!s.online) return Outcome.NotSent("Not connected. Nothing was sent.")
-        if (s.status?.print?.state?.active == true) return Outcome.Refused("Not while a print is running")
+        if (s.status?.print?.state?.active == true) return Outcome.Refused(Rules.PRINTING)
         return restarting(session.control(if (firmware) "printer.firmware_restart" else "printer.restart"))
     }
 
@@ -214,4 +236,11 @@ class Controls(
 
     private fun restarting(o: Outcome): Outcome =
         if (o is Outcome.Refused && o.message.contains("disconnected", ignoreCase = true)) Outcome.Done else o
+
+    private companion object {
+        val PRINT = buildJsonObject {
+            putJsonArray("print_stats") { add("state") }
+            putJsonArray("virtual_sdcard") { add("is_active") }
+        }
+    }
 }

@@ -269,6 +269,21 @@ class LevelGuideTest {
         assertEquals(emptyList<String>(), printer.lines.toList())
     }
 
+    /**
+     * Klipper lets a start from another client wait until homing is over and then runs it at once. It reports four times a
+     * second, so at that moment the latest report still says that nothing is printing.
+     */
+    @Test fun `a print that waited for the homing to end is not probed into`() = Rig(pace = 10.0, tickMs = 250).run {
+        live()
+        guide.measure()
+        eventually("homing") { "G28" in printer.lines }
+        startElsewhere("bracket_v4.gcode")
+        until("the print") { it.status?.print?.state == PrintState.Printing }
+        level("the end of the measuring") { !it.running }
+        delay(300)
+        assertEquals("only the homing was sent", 1, scripts)
+    }
+
     @Test fun `results disappear once a print starts`() = Rig(pace = 100.0).run {
         live()
         printer.tilt(0.0, -0.4, 0.0, 0.3)

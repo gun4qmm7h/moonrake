@@ -240,8 +240,7 @@ class LevelGuide(
                 }
             }
             try {
-                val printing = session.state.value.status?.print?.state?.active == true
-                if (printing) throw Stopped(LevelFailure("Cannot measure now", "Not while a print is running."))
+                controls.refuseIfPrinting()?.let { check(it) }
                 val outcome = session.gcode(Gcode.SCREWS)
                 val after = if (outcome is Outcome.Done || outcome is Outcome.Refused) results() else null
                 // Started with a limit (MAX_DEVIATION, from a macro) the command reports an error although every screw was measured.
@@ -310,8 +309,12 @@ object LevelFailures {
 
     fun notSent(message: String) = LevelFailure("Nothing was measured", message)
 
+    /** The app's own answer. Klipper has not said anything that could be quoted. */
+    val printing = LevelFailure("Cannot measure now", "${Rules.PRINTING}.")
+
     /** [section] is the part of the config that the command belongs to. */
     fun of(message: String, section: String = "screws_tilt_adjust"): LevelFailure {
+        if (message == Rules.PRINTING) return printing
         fun has(vararg s: String) = s.any { message.contains(it, ignoreCase = true) }
         val (title, advice) = when {
             has("No trigger on probe") ->

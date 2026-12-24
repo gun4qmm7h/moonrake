@@ -111,6 +111,15 @@ class ControlsTest {
         refused(controls.home(), "busy")
     }
 
+    /** Saving restarts Klipper, which would end a print. */
+    @Test fun `saving asks Klipper itself whether something is printing`() = Rig(tickMs = 60_000).run {
+        live()
+        printer.printing("bracket_v4.gcode", 0.2)
+        assertEquals("not reported yet", PrintState.Standby, state.status!!.print.state)
+        refused(controls.saveConfig(), "print is running")
+        assertTrue(changes.isEmpty())
+    }
+
     @Test fun `a starting print locks movement at once`() = Rig(pace = 5.0).run {
         live()
         printer.homed = "xyz"

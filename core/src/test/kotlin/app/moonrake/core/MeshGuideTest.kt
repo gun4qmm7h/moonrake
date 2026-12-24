@@ -84,6 +84,20 @@ class MeshGuideTest {
         assertEquals(listOf("G28"), printer.lines.toList())
     }
 
+    /** See the test of the same name in [LevelGuideTest]. */
+    @Test fun `a print that waited for the homing to end is not probed into`() = Rig(pace = 10.0, tickMs = 250).run {
+        live()
+        val guide = MeshGuide(session, controls, scope, now)
+        guide.measure()
+        eventually("homing") { "G28" in printer.lines }
+        startElsewhere("bracket_v4.gcode")
+        val f = guide.failure()
+        assertEquals("Cannot measure now", f.title)
+        assertEquals("not Klipper's words", null, f.detail)
+        until("the print") { it.status?.print?.state == PrintState.Printing }
+        assertEquals("only the homing was sent", 1, scripts)
+    }
+
     @Test fun `a connection lost on the way is not a failed measurement`() = Rig(pace = 10.0).run {
         live()
         val guide = MeshGuide(session, controls, scope, now)

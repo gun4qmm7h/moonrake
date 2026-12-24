@@ -80,9 +80,7 @@ class MeshGuide(
             show(
                 when (outcome) {
                     Outcome.Done -> MeshStep.Idle
-                    is Outcome.Refused -> MeshStep.Failed(
-                        if (session.state.value.status?.print?.state?.active == true) LevelFailure("Cannot measure now", "${outcome.message}.") else LevelFailures.of(outcome.message, "bed_mesh"),
-                    )
+                    is Outcome.Refused -> MeshStep.Failed(LevelFailures.of(outcome.message, "bed_mesh"))
                     is Outcome.NotSent -> MeshStep.Failed(LevelFailures.notSent(outcome.message))
                     is Outcome.Unsure -> MeshStep.Failed(lost)
                 },
