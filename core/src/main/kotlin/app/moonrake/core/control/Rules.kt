@@ -1,5 +1,6 @@
 package app.moonrake.core.control
 
+import app.moonrake.core.macros.Effect
 import app.moonrake.core.model.PrintState
 import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
@@ -84,13 +85,14 @@ object Commands {
     /** True for a command [word] that is known to move the printer. Macros can hide more, see [app.moonrake.core.macros.Macro.effects]. */
     fun moves(word: String): Boolean = word in MOVES
 
-    fun caution(line: String, print: PrintState?): Caution {
+    /** With [info] it also knows which of the printer's macros move it. */
+    fun caution(line: String, print: PrintState?, info: PrinterInfo? = null): Caution {
         val w = word(line)
         return when {
             w == "M112" -> Caution.Stops
             w in RESTARTS -> Caution.Restarts
             print?.active == true -> Caution.WhilePrinting
-            w in MOVES -> Caution.Moves
+            w in MOVES || info?.macro(w)?.effects?.contains(Effect.Moves) == true -> Caution.Moves
             else -> Caution.None
         }
     }

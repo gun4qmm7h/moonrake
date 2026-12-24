@@ -128,8 +128,9 @@ class ConsoleTest {
         log.add("!! Must home axis first")
         log.add("G28", sent = true)
         log.add("   ")
-        assertEquals(listOf("probe at 1.000,2.000 is z=0.1", "Must home axis first", "G28"), log.snapshot.map { it.text })
-        assertEquals(listOf(ConsoleLine.Kind.Output, ConsoleLine.Kind.Error, ConsoleLine.Kind.Sent), log.snapshot.map { it.kind })
+        log.add("// Unknown command:\"G29\"")
+        assertEquals(listOf("probe at 1.000,2.000 is z=0.1", "Must home axis first", "G28", "Unknown command:\"G29\""), log.snapshot.map { it.text })
+        assertEquals(listOf(ConsoleLine.Kind.Output, ConsoleLine.Kind.Error, ConsoleLine.Kind.Sent, ConsoleLine.Kind.Error), log.snapshot.map { it.kind })
     }
 
     @Test fun `commands are remembered once, the latest first`() {

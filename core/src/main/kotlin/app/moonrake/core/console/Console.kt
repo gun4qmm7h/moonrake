@@ -37,7 +37,8 @@ class ConsoleLog(private val limit: Int = LIMIT) {
         if (t.isBlank()) return
         val kind = when {
             sent -> ConsoleLine.Kind.Sent
-            t.startsWith("!!") -> ConsoleLine.Kind.Error
+            // Klipper reports a mistyped command as mere information.
+            t.startsWith("!!") || t.startsWith("// Unknown command") -> ConsoleLine.Kind.Error
             else -> ConsoleLine.Kind.Output
         }
         if (sent) asked = Commands.word(t) == "M105"

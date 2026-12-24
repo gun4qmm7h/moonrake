@@ -6,6 +6,8 @@ import app.moonrake.core.control.Commands
 import app.moonrake.core.control.MotionLock
 import app.moonrake.core.control.OwnMoves
 import app.moonrake.core.control.Rules
+import app.moonrake.core.macros.Effect
+import app.moonrake.core.macros.Macro
 import app.moonrake.core.model.PrintState
 import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
@@ -89,6 +91,13 @@ class RulesTest {
         assertEquals(Caution.Restarts, Commands.caution("SAVE_CONFIG", null))
         assertTrue(Commands.isEmergencyStop("M112"))
         assertFalse(Commands.isEmergencyStop("M1120"))
+    }
+
+    @Test fun `a macro that moves the printer counts as a move`() {
+        val info = PrinterInfo(macros = listOf(Macro("ZPROBE", null, emptyList(), setOf(Effect.Moves)), Macro("LOAD", null, emptyList(), setOf(Effect.Heats))))
+        assertEquals(Caution.Moves, Commands.caution("zprobe", PrintState.Standby, info))
+        assertEquals(Caution.None, Commands.caution("LOAD", PrintState.Standby, info))
+        assertEquals(Caution.WhilePrinting, Commands.caution("ZPROBE", PrintState.Printing, info))
     }
 
     @Test fun `a stop is recognized however it is written`() {
