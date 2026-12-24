@@ -26,11 +26,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
@@ -79,6 +81,18 @@ fun ValueCell(value: String, label: String, modifier: Modifier = Modifier, onCli
     }
 }
 
+private val REACH = 12.dp
+
+/**
+ * For a row that can be tapped: lets its highlight reach a little into the margins of the screen, while the text stays in
+ * line with everything around it. [tap] is the clickable or toggleable.
+ */
+fun Modifier.tapRow(tap: Modifier): Modifier = layout { measurable, constraints ->
+    val extra = 2 * REACH.roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = extra))
+    layout((placeable.width - extra).coerceAtLeast(0), placeable.height) { placeable.place(-extra / 2, 0) }
+}.clip(RoundedCornerShape(14.dp)).then(tap).padding(horizontal = REACH)
+
 /** A list entry: optional icon, main line, detail lines, and something at the end. */
 @Composable
 fun ListRow(
@@ -94,7 +108,7 @@ fun ListRow(
     trailing: (@Composable () -> Unit)? = null,
     below: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val tap = if (onClick != null) Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onClick) else Modifier
+    val tap = if (onClick != null) Modifier.tapRow(Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)) else Modifier
     Row(
         modifier.fillMaxWidth().then(tap).heightIn(min = 60.dp).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -113,7 +127,7 @@ fun ListRow(
 @Composable
 fun ToggleRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, detail: String? = null, enabled: Boolean = true) {
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).heightIn(min = 60.dp).padding(vertical = 8.dp),
+        modifier.fillMaxWidth().tapRow(Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)).heightIn(min = 60.dp).padding(vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
