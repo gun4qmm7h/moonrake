@@ -2,10 +2,7 @@ package app.moonrake
 
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToIndexAction
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import app.moonrake.data.SettingsStore
 import app.moonrake.ui.Tab
 import org.junit.Assert.assertEquals
@@ -49,7 +46,7 @@ class MacrosTest : LibraryTest() {
     @Test fun `a tap opens the macro, and only Run sends it`() {
         printer.nozzleTemp = 209.0; printer.pace = 5.0
         start(Tab.Macros)
-        tapRow("LOAD_FILAMENT")
+        press("LOAD_FILAMENT")
         see("Default 200"); see("Heats up")
         nothingSent()
         type("TEMP", "210")
@@ -154,8 +151,7 @@ class MacrosTest : LibraryTest() {
     @Test fun `a short loss of the connection keeps the search and the place in the list`() {
         start(Tab.Macros)
         see("CANCEL_PRINT")
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("ZPROBE"))
-        compose.waitForIdle()
+        scrollTo("ZPROBE")
         fun drop() { mock.down(); see("Offline"); mock.up(); reconnected() }
         drop()
         see("ZPROBE")
@@ -182,7 +178,7 @@ class MacrosTest : LibraryTest() {
         start(Tab.Macros, fontScale = 1.6f)
         see("Favorites")
         shoot("macros_large_text")
-        tapRow("SET_PAUSE_AT_LAYER")
+        scrollTo("SET_PAUSE_AT_LAYER"); press("SET_PAUSE_AT_LAYER")
         see("Not set")
         shoot("macros_parameters_large_text")
     }

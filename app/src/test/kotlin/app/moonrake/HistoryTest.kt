@@ -2,9 +2,7 @@ package app.moonrake
 
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollToNode
 import app.moonrake.mock.MockFile
 import app.moonrake.mock.MockJob
 import app.moonrake.ui.Page
@@ -22,11 +20,6 @@ class HistoryTest : LibraryTest() {
     private fun many(n: Int) {
         printer.history.clear()
         repeat(n) { i -> printer.history += MockJob("%06X".format(n - i), "part_${n - i}.gcode", "completed", 1_798_000_000.0 - i * 7200, 1_798_003_600.0 - i * 7200, 3_300.0, 3_600.0, 4_000.0) }
-    }
-
-    private fun scrollTo(row: String) {
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(row))
-        compose.waitForIdle()
     }
 
     @Test fun `outcomes, totals and details`() {
