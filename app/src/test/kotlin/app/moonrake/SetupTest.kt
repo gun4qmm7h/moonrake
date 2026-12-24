@@ -1,7 +1,6 @@
 package app.moonrake
 
 import app.moonrake.core.net.Endpoint
-import app.moonrake.data.Settings
 import app.moonrake.mock.MockMoonraker
 import app.moonrake.ui.Page
 import app.moonrake.ui.parts.Access
@@ -14,7 +13,7 @@ import org.junit.Test
 class SetupTest : UiTest() {
     @Test fun `first start asks for the address, then offers alerts once`() {
         start(live = false, first = true)
-        see("Where is your printer?"); see(Settings.SUGGESTED_ADDRESS)
+        see("Where is your printer?"); see("192.168.1.20")
         shoot("setup")
         type("not an address")
         tap("Connect")

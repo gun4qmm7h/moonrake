@@ -28,11 +28,6 @@ data class Settings(
         AlertKind.Failed, AlertKind.Cancelled -> alertFailed
         AlertKind.Started -> backgroundCheck
     }
-
-    companion object {
-        /** Filled in on the first start. It can be changed there and in the settings. */
-        const val SUGGESTED_ADDRESS = "192.168.1.20:7125"
-    }
 }
 
 class SettingsStore(private val prefs: SharedPreferences) {

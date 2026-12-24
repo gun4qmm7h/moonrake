@@ -27,8 +27,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.moonrake.BuildConfig
 import app.moonrake.core.net.Endpoint
-import app.moonrake.data.Settings
 import app.moonrake.ui.Ui
 import app.moonrake.ui.parts.Access
 import app.moonrake.ui.parts.Pill
@@ -46,7 +46,7 @@ import app.moonrake.ui.theme.Type
 /** First start: where is the printer? Owner: lead. */
 @Composable
 fun SetupScreen(ui: Ui) {
-    var text by rememberSaveable { mutableStateOf(Settings.SUGGESTED_ADDRESS) }
+    var text by rememberSaveable { mutableStateOf(BuildConfig.SUGGESTED_ADDRESS) }
     var key by remember { mutableStateOf("") }
     var withKey by rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }

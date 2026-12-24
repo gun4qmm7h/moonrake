@@ -10,6 +10,12 @@ plugins {
 val signingFile = file(System.getProperty("user.home") + "/.moonrake-signing/signing.properties")
 val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use { load(it) } }
 
+// The address offered on the first start of a release build. Everyone has a different one, so it comes from local.properties,
+// which is not part of the source: moonrake.address=192.168.1.20
+val localFile = rootProject.file("local.properties")
+val suggestedAddress = Properties().apply { if (localFile.exists()) localFile.inputStream().use { load(it) } }
+    .getProperty("moonrake.address", "").filter { it.isLetterOrDigit() || it in ".:-[]" }
+
 android {
     namespace = "app.moonrake"
     compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -43,8 +49,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "SUGGESTED_ADDRESS", "\"$suggestedAddress\"")
         }
-        debug { applicationIdSuffix = ".debug" }
+        debug {
+            applicationIdSuffix = ".debug"
+            buildConfigField("String", "SUGGESTED_ADDRESS", "\"\"")
+        }
     }
 
     compileOptions {

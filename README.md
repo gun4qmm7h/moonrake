@@ -73,7 +73,8 @@ You need JDK 21 and the Android SDK with platform 37.2 and build-tools 37.0.0. P
 ```
 
 A release build is signed if `~/.moonrake-signing/signing.properties` exists, with `storeFile`, `storePassword`, `keyAlias` and
-`keyPassword`. Keep a copy of that key: Android only installs updates that are signed with the same one.
+`keyPassword`. Keep a copy of that key: Android only installs updates that are signed with the same one. To have your printer's
+address filled in on the first start, add `moonrake.address=192.168.1.20` to `local.properties`.
 
 **Without a printer**, a simulated one is included. It prints, pauses, tilts its bed and moves nothing:
 
