@@ -11,8 +11,9 @@ import kotlin.math.min
 data class Part(
     /** Klipper's name for it, which goes into the command. */
     val name: String,
-    /** The same number on the map and in the list. */
+    /** The same number on the map and in the list. It is what tells copies apart. */
     val number: Int,
+    /** A readable form of the name. Copies share it. */
     val label: String,
     val center: Point?,
     /** Corners as the slicer reported them. Empty when it reported none. */
@@ -23,28 +24,23 @@ data class Part(
 )
 
 object Parts {
-    /** In the order Klipper lists them, which is the order in which they appeared in the file. */
-    fun of(e: ExcludeObjects): List<Part> {
-        val all = e.objects.filter { it.name.isNotBlank() }.distinctBy { it.name }
-        val plain = all.map { title(it.name) }
-        val shared = plain.groupingBy { it }.eachCount()
-        val seen = HashMap<String, Int>()
-        return all.mapIndexed { i, o ->
-            val title = plain[i]
-            val outline = if (o.polygon.size >= 3) o.polygon else emptyList()
+    /** By name. Klipper sorts them as plain text, which puts copy 10 before copy 2. */
+    fun of(e: ExcludeObjects): List<Part> =
+        e.objects.filter { it.name.isNotBlank() }.distinctBy { it.name }.sortedBy { o -> NUMBER.replace(o.name) { it.value.padStart(12, '0') } }.mapIndexed { i, o ->
             val skipped = o.name in e.excluded
             Part(
                 name = o.name,
                 number = i + 1,
-                label = if (shared.getValue(title) == 1) title else "$title (${seen.merge(title, 1, Int::plus)})",
+                label = title(o.name),
                 center = o.center ?: middle(o.polygon),
-                outline = outline,
+                outline = if (o.polygon.size >= 3) o.polygon else emptyList(),
                 skipped = skipped,
                 // Klipper keeps naming an object it is passing over.
                 current = o.name == e.current && !skipped,
             )
         }
-    }
+
+    private val NUMBER = Regex("[0-9]+")
 
     // PrusaSlicer and OrcaSlicer: "bracket.stl_id_0_copy_1", with "bracket.stl" for a single one in others.
     private val COPY = Regex("""[ _]+id[ _]*\d+([ _]+copy[ _]*\d+)?$""")
@@ -60,13 +56,14 @@ object Parts {
         if (points.isEmpty()) null else Point((points.minOf { it.x } + points.maxOf { it.x }) / 2, (points.minOf { it.y } + points.maxOf { it.y }) / 2)
 
     /**
-     * What a tap at [p] can mean, nearest first. [reach] is how far a finger misses, in the printer's millimetres. A tap
-     * inside exactly one object means that one, as long as it is large enough to be hit on purpose. Otherwise every object
-     * within reach is a candidate, and the screen asks which one if there are several.
+     * What a tap at [p] can mean, nearest first, and the smallest first where one lies inside another. [reach] is how far a
+     * finger misses, in the printer's millimetres. A tap inside exactly one object means that one, as long as it is large
+     * enough to be hit on purpose. Otherwise every object within reach is a candidate, and the screen asks which one if
+     * there are several.
      */
     fun at(parts: List<Part>, p: Point, reach: Double): List<Part> {
         val near = parts.filter { !it.skipped }.mapNotNull { part -> distance(part, p)?.let { part to it } }.filter { it.second <= reach }
-            .sortedWith(compareBy({ it.second }, { it.first.center?.let { c -> hypot(c.x - p.x, c.y - p.y) } ?: 0.0 }))
+            .sortedWith(compareBy({ it.second }, { size(it.first) }, { it.first.center?.let { c -> hypot(c.x - p.x, c.y - p.y) } ?: 0.0 }))
         val inside = near.filter { it.second == 0.0 }.map { it.first }
         val only = inside.singleOrNull()
         return if (only != null && size(only) >= reach) listOf(only) else near.map { it.first }

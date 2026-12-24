@@ -150,9 +150,14 @@ class MockPrinter(
     var printSeconds = 4_600.0
     var warmUpFirst = true
     private var hot = false
+
+    /** Name, center and outline. Slicers may leave out both places: NaN stands for no center, an empty list for no outline. */
     var objects: List<Triple<String, Pair<Double, Double>, List<Pair<Double, Double>>>> = emptyList()
     var excluded: List<String> = emptyList()
     var currentObject: String? = null
+
+    /** Whether the config has an [exclude_object] section. */
+    var hasExclude = true
 
     val files = CopyOnWriteArrayList(MockData.files())
     val folders = CopyOnWriteArrayList(listOf("brackets", "calibration"))
@@ -199,8 +204,9 @@ class MockPrinter(
         if (left.isNotEmpty()) {
             val o = left[((printDuration / 14).toInt()) % left.size]
             currentObject = o.first
-            pos[0] = o.second.first + 9 * cos(printDuration * 0.9)
-            pos[1] = o.second.second + 9 * sin(printDuration * 1.3)
+            val (x, y) = o.second.takeIf { !it.first.isNaN() } ?: (117.0 to 117.0)
+            pos[0] = x + 9 * cos(printDuration * 0.9)
+            pos[1] = y + 9 * sin(printDuration * 1.3)
         } else {
             pos[0] = 117 + 30 * cos(printDuration * 0.7); pos[1] = 117 + 30 * sin(printDuration * 0.9)
         }
@@ -596,8 +602,10 @@ class MockPrinter(
         t["heater_bed"] = mapOf("temperature" to round2(bedTemp), "target" to bedTarget, "power" to 0.3)
         t["fan"] = mapOf("speed" to fan, "rpm" to null)
         t["idle_timeout"] = mapOf("state" to idle, "printing_time" to totalDuration)
-        t["exclude_object"] = mapOf(
-            "objects" to objects.map { (n, c, poly) -> mapOf("name" to n, "center" to listOf(c.first, c.second), "polygon" to poly.map { listOf(it.first, it.second) }) },
+        if (hasExclude) t["exclude_object"] = mapOf(
+            "objects" to objects.sortedBy { it.first }.map { (n, c, poly) ->
+                listOfNotNull("name" to n, if (c.first.isNaN()) null else "center" to listOf(c.first, c.second), if (poly.isEmpty()) null else "polygon" to poly.map { listOf(it.first, it.second) }).toMap()
+            },
             "excluded_objects" to excluded, "current_object" to currentObject,
         )
         t["bed_mesh"] = mapOf(

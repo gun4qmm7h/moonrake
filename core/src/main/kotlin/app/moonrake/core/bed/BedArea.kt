@@ -40,5 +40,19 @@ data class BedArea(val left: Double, val front: Double, val right: Double, val b
             fun high(edge: Double?, p: Double) = if (edge != null && p <= edge) edge else p + gap
             return BedArea(low(reach?.left, box.left), low(reach?.front, box.front), high(reach?.right, box.right), high(reach?.back, box.back))
         }
+
+        /** A close-up of [points] with some space around them, at least as wide as deep. */
+        fun around(points: List<Point>): BedArea {
+            val left = points.minOf { it.x }
+            val right = points.maxOf { it.x }
+            val front = points.minOf { it.y }
+            val back = points.maxOf { it.y }
+            val gap = maxOf(right - left, back - front, 5.0) * 0.16
+            val depth = maxOf(back - front + 2 * gap, (right - left + 2 * gap) / 1.6)
+            val width = maxOf(right - left + 2 * gap, depth)
+            val x = (left + right) / 2
+            val y = (front + back) / 2
+            return BedArea(x - width / 2, y - depth / 2, x + width / 2, y + depth / 2)
+        }
     }
 }

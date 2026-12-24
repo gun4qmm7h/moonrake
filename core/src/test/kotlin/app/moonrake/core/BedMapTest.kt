@@ -46,7 +46,18 @@ class BedMapTest {
         assertEquals("center", BedArea.of(Toolhead(min = listOf(-100.0, -100.0, 0.0), max = listOf(100.0, 100.0, 300.0))).words(Point(0.0, 0.0)))
     }
 
-    @Test fun `names are short, unique and numbered`() {
+    @Test fun `a close-up holds everything it is about`() {
+        fun check(points: List<Point>): BedArea = BedArea.around(points).also { a ->
+            assertTrue(points.all { a.place(it).let { q -> q.x in 0.05..0.95 && q.y in 0.05..0.95 } })
+            assertTrue("a shape that fits the screen: $a", a.width / a.depth in 0.999..1.601)
+        }
+        check(listOf(Point(10.0, 10.0), Point(200.0, 12.0)))
+        check(listOf(Point(10.0, 10.0), Point(12.0, 200.0)))
+        assertTrue("a single spot is not blown up without end", check(listOf(Point(50.0, 50.0))).width > 1)
+        assertEquals(BedArea(42.0, 42.0, 108.0, 108.0), check(listOf(Point(50.0, 50.0), Point(100.0, 100.0))))
+    }
+
+    @Test fun `names are short and numbered`() {
         assertEquals("Bracket v4", Parts.title("BRACKET_V4.STL_ID_0_COPY_0"))
         assertEquals("Peg 1", Parts.title("PEG_1"))
         assertEquals("Cube.stl left", Parts.title("CUBE.STL_LEFT"))
@@ -58,11 +69,19 @@ class BedMapTest {
                 excluded = setOf("PEG"), current = "PEG",
             ),
         )
-        assertEquals(listOf("Clip (1)", "Clip (2)", "Peg"), parts.map { it.label })
+        assertEquals("copies share their name, the number tells them apart", listOf("Clip", "Clip", "Peg"), parts.map { it.label })
         assertEquals(listOf(1, 2, 3), parts.map { it.number })
         assertEquals("CLIP.STL_ID_0_COPY_1", parts[1].name)
         assertTrue(parts[2].skipped)
         assertFalse("Klipper still names the object it is passing over", parts[2].current)
+    }
+
+    @Test fun `copies are counted like people count`() {
+        // The order in which Klipper reports them.
+        val names = listOf("CLIP.STL_ID_0_COPY_0", "CLIP.STL_ID_0_COPY_1", "CLIP.STL_ID_0_COPY_10", "CLIP.STL_ID_0_COPY_2", "PEG_10", "PEG_9")
+        val parts = Parts.of(ExcludeObjects(names.map { box(it, 50.0, 50.0, 5.0) }))
+        assertEquals(listOf("CLIP.STL_ID_0_COPY_0", "CLIP.STL_ID_0_COPY_1", "CLIP.STL_ID_0_COPY_2", "CLIP.STL_ID_0_COPY_10", "PEG_9", "PEG_10"), parts.map { it.name })
+        assertEquals((1..6).toList(), parts.map { it.number })
     }
 
     @Test fun `a tap finds the object, and asks when it could be several`() {
@@ -82,7 +101,7 @@ class BedMapTest {
         assertEquals(emptyList<String>(), at(110.0, 110.0))
         assertEquals("too small to be sure, nearest first", listOf("TINY_A", "TINY_B"), at(150.2, 60.0))
         assertEquals(listOf("TINY_B", "TINY_A"), at(154.0, 60.0))
-        assertEquals("one inside the other", setOf("INNER", "OUTER"), at(60.0, 150.0).toSet())
+        assertEquals("one inside the other, the smaller one first", listOf("INNER", "OUTER"), at(60.0, 150.0))
         assertEquals("already skipped", emptyList<String>(), at(200.0, 200.0))
         assertEquals(listOf("NO_OUTLINE"), at(205.0, 63.0))
         assertNull("only the list can reach it", Parts.distance(parts.first { it.name == "NOWHERE" }, Point(0.0, 0.0)))
