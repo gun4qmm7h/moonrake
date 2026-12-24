@@ -156,6 +156,9 @@ class MockPrinter(
     var excluded: List<String> = emptyList()
     var currentObject: String? = null
 
+    /** Macros that this printer's config does not have. */
+    var hiddenMacros: Set<String> = emptySet()
+
     /** Whether the config has an [exclude_object] section. */
     var hasExclude = true
 
@@ -621,7 +624,7 @@ class MockPrinter(
         t.mapValues { (_, f) -> f.mapValues { js(it.value) } }
     }
 
-    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + MockData.macros.keys.map { "gcode_macro $it" } + tree().keys.filter { it != "configfile" }
+    fun objectNames(): List<String> = listOf("gcode", "configfile", "mcu") + (MockData.macros.keys - hiddenMacros).map { "gcode_macro $it" } + tree().keys.filter { it != "configfile" }
 
     fun jobJson(j: MockJob): JsonElement = js(
         mapOf(
