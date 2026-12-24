@@ -37,6 +37,12 @@ object Macros {
             .toList()
     }
 
+    /** Every word must be in the name or the description. "load fil" finds LOAD_FILAMENT. */
+    fun search(macros: List<Macro>, query: String): List<Macro> {
+        val words = query.lowercase().split(Regex("[\\s_]+")).filter { it.isNotEmpty() }
+        return if (words.isEmpty()) macros else macros.filter { m -> "${m.name} ${m.description.orEmpty()}".lowercase().replace('_', ' ').let { t -> words.all { it in t } } }
+    }
+
     /** Finds parameters a macro reads, with the default when it is a plain number or text. */
     fun params(gcode: String): List<MacroParam> {
         val found = LinkedHashMap<String, String?>()

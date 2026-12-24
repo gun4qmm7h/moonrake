@@ -6,6 +6,7 @@ import app.moonrake.core.files.FileSort
 import app.moonrake.core.files.Files
 import app.moonrake.core.files.History
 import app.moonrake.core.files.JobResult
+import app.moonrake.core.macros.Macro
 import app.moonrake.core.macros.MacroParam
 import app.moonrake.core.macros.Macros
 import app.moonrake.core.net.Endpoint
@@ -104,6 +105,25 @@ class ConsoleTest {
         assertEquals(listOf(ConsoleLine.Kind.Output, ConsoleLine.Kind.Error, ConsoleLine.Kind.Sent), log.snapshot.map { it.kind })
     }
 
+    @Test fun `commands are remembered once, the latest first`() {
+        val log = ConsoleLog()
+        for (c in listOf("G28", "STATUS", "g28", "SAVE_GCODE_STATE NAME=_moonrake\nG91\nG1 X10 F6000\nRESTORE_GCODE_STATE NAME=_moonrake", "M117 a\nM117 b")) log.add(c, sent = true)
+        assertEquals(listOf("G1 X10 F6000", "g28", "STATUS"), log.recent)
+        assertEquals("the wrapping of a move is not shown", "G1 X10 F6000", log.snapshot[3].text)
+        assertEquals("M117 a\nM117 b", log.snapshot[4].text)
+    }
+
+    @Test fun `endless lines are cut and temperatures can be left out`() {
+        val log = ConsoleLog()
+        log.add("x".repeat(100_000))
+        assertTrue(log.snapshot.single().text.length < 5_000)
+        log.skipTemperatures = true
+        log.add("B:60.2 /60.0 T0:215.4 /215.0")
+        log.add("!! T0: broken")
+        log.add("T:0", sent = true)
+        assertEquals(listOf("T0: broken", "T:0"), log.snapshot.drop(1).map { it.text })
+    }
+
     @Test fun `old lines are dropped`() {
         val log = ConsoleLog(limit = 3)
         repeat(5) { log.add("line $it") }
@@ -168,6 +188,16 @@ class MacrosTest {
             listOf(MacroParam("BED", "60"), MacroParam("EXTRUDER", "210"), MacroParam("TEMP", null), MacroParam("MODE", null), MacroParam("NAME", "pla"), MacroParam("FAST", null)),
             p,
         )
+    }
+
+    @Test fun `search takes words from the name and the description`() {
+        val all = listOf(Macro("LOAD_FILAMENT", "Heat and feed", emptyList()), Macro("UNLOAD_FILAMENT", null, emptyList()), Macro("PARK", "Out of the way", emptyList()))
+        fun found(q: String) = Macros.search(all, q).map { it.name }
+        assertEquals(listOf("LOAD_FILAMENT", "UNLOAD_FILAMENT"), found("load fil"))
+        assertEquals(listOf("LOAD_FILAMENT"), found("filament HEAT"))
+        assertEquals(listOf("LOAD_FILAMENT", "UNLOAD_FILAMENT"), found("load_filament"))
+        assertEquals(3, found("  ").size)
+        assertEquals(emptyList<String>(), found("nothing"))
     }
 
     @Test fun `helpers starting with an underscore stay hidden`() {
