@@ -75,7 +75,7 @@ private fun facts(job: HistoryJob, clock24: Boolean): List<Pair<String, String>>
         Dates.moment(job.startTime, clock24)?.let { "Started" to it },
         job.endTime?.takeIf { over }?.let { Dates.moment(it, clock24) }?.let { "Ended" to it },
         ("Print time" to Format.duration(job.printDuration)).takeIf { over },
-        ("With heating and pauses" to Format.duration(job.totalDuration)).takeIf { over && job.totalDuration > 0 },
+        ("Total time" to Format.duration(job.totalDuration)).takeIf { over && job.totalDuration > 0 },
         job.meta?.estimatedTime?.let { "Slicer's estimate" to Format.duration(it) },
         ("Filament" to Format.metres(job.filamentUsed)).takeIf { over },
     )
