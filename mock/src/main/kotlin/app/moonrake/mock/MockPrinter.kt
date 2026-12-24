@@ -294,6 +294,16 @@ class MockPrinter(
         }, (seconds * 1000 / pace).toLong(), TimeUnit.MILLISECONDS)
     }
 
+    /** Klipper's service dies and stays down until somebody starts it. */
+    fun vanish() {
+        synchronized(lock) {
+            klippy = "disconnected"; klippyMessage = ""
+            if (state == "printing" || state == "paused") closeJob("klippy_disconnect")
+            state = "standby"
+        }
+        onKlippy("disconnected")
+    }
+
     // Requests
 
     /** Runs a script the way Klipper does: one after the other, answering once it is through. */

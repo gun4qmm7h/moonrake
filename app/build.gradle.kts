@@ -93,8 +93,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.compose)
-    implementation(libs.androidx.work)
-    implementation(libs.androidx.datastore)
     implementation(libs.coroutines.android)
 
     debugImplementation(libs.compose.ui.test.manifest)
@@ -104,7 +102,6 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.test.junit)
-    testImplementation(libs.androidx.work.testing)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)

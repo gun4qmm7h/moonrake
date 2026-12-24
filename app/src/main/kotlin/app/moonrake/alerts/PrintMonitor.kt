@@ -1,0 +1,228 @@
+package app.moonrake.alerts
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.getSystemService
+import app.moonrake.core.alerts.Look
+import app.moonrake.core.session.QuietWatch
+import app.moonrake.core.session.Target
+import app.moonrake.graph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+
+/**
+ * Watches one print and then goes away. It is started while the app is on screen and a print is active, holds a silent
+ * line to the printer, and stops itself as soon as the outcome is known. No print, no service.
+ *
+ * Its type is "connectedDevice", which exists for keeping in touch with an external device over a network and, unlike
+ * "dataSync" with its six hours, has no time limit. Prints can run for days.
+ *
+ * Sleep: a foreground service keeps its network access in Doze, so a change at the printer wakes the phone for the
+ * moment it takes to read it. In between nothing here keeps the phone awake. An inexact alarm every ten minutes catches a
+ * line that broke without notice.
+ */
+class PrintMonitor : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var work: Job? = null
+    private var again = false
+    private var lastStart = 0
+
+    /** Reasons to look at the printer now. */
+    private val rings = Channel<Unit>(Channel.CONFLATED)
+
+    /** Reasons to doubt that the line is still up. */
+    private val doubts = Channel<Unit>(Channel.CONFLATED)
+    private lateinit var wake: PowerManager.WakeLock
+    private lateinit var heartbeat: PendingIntent
+    private val alarms by lazy { getSystemService<AlarmManager>()!! }
+    private val screenOn = object : BroadcastReceiver() { override fun onReceive(context: Context, intent: Intent) = checkUp() }
+    private val network = object : ConnectivityManager.NetworkCallback() { override fun onAvailable(network: Network) = checkUp() }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = this
+        wake = getSystemService<PowerManager>()!!.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "moonrake:look").apply { setReferenceCounted(false) }
+        heartbeat = PendingIntent.getBroadcast(this, 0, Intent(this, Heartbeat::class.java), PendingIntent.FLAG_IMMUTABLE)
+        ContextCompat.registerReceiver(this, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
+        try { getSystemService<ConnectivityManager>()?.registerDefaultNetworkCallback(network) } catch (_: RuntimeException) { }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        val center = graph.alerts
+        try {
+            val n = center.notifier.progress(null, center.waiting.job?.file, false)
+            ServiceCompat.startForeground(this, Notifier.ID_PROGRESS, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (_: Exception) {
+            // Android refuses this in some situations, for example when it brings a killed service back in the background.
+            CheckJob.follow(this)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (work?.isActive == true) {
+            again = true
+        } else {
+            work = scope.launch {
+                do {
+                    again = false
+                    withContext(Dispatchers.Default) { watch() }
+                } while (again)
+                ServiceCompat.stopForeground(this@PrintMonitor, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf(lastStart)
+            }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        running = null
+        scope.cancel()
+        alarms.cancel(heartbeat)
+        unregisterReceiver(screenOn)
+        try { getSystemService<ConnectivityManager>()?.unregisterNetworkCallback(network) } catch (_: RuntimeException) { }
+        synchronized(wake) { if (wake.isHeld) wake.release() }
+        super.onDestroy()
+    }
+
+    /** Something changed at the printer. Keeps the phone awake just long enough to read it. */
+    private fun ring() = synchronized(wake) {
+        wake.acquire(AWAKE_MS)
+        rings.trySend(Unit)
+        Unit
+    }
+
+    /** Time has passed or the network has changed, so the line may be dead without having said so. */
+    fun checkUp() {
+        doubts.trySend(Unit)
+        ring()
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun rest() = synchronized(wake) { if (rings.isEmpty && wake.isHeld) wake.release() }
+
+    private suspend fun watch() = coroutineScope {
+        val center = graph.alerts
+        val target = graph.target ?: return@coroutineScope
+        val follower = center.follower() ?: return@coroutineScope
+        val line = Line(target)
+        val keeper = launch { line.keep() }
+        var last: Look? = null
+        var contact = SystemClock.elapsedRealtime()
+        var misses = 0
+        while (center.active) {
+            wake.acquire(AWAKE_MS)
+            val look = try { center.look(follower) } catch (_: IOException) { null }
+            val job = center.waiting.job
+            if (look != null) {
+                contact = SystemClock.elapsedRealtime()
+                misses = 0
+                last = look
+                if (look.watching == null) break
+                center.notifier.showProgress(center.notifier.progress(look, null, false))
+            } else {
+                misses++
+                if (job == null && misses >= 4) break // Never saw the print, so there is nothing to follow.
+                if (job != null && SystemClock.elapsedRealtime() - contact > GIVE_UP_MS) {
+                    center.notifier.gaveUp(job.file)
+                    CheckJob.follow(this@PrintMonitor)
+                    break
+                }
+                if (misses > 1) center.notifier.showProgress(center.notifier.progress(last, job?.file, true))
+            }
+            // The alarm covers deep sleep, in which the wait below stands still.
+            alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + HEARTBEAT_MS, heartbeat)
+            if (look != null && doubts.tryReceive().isSuccess) line.mend()
+            rest()
+            withTimeoutOrNull(if (misses == 0) REFRESH_MS else (5_000L shl (misses - 1).coerceAtMost(4)).coerceAtMost(REFRESH_MS)) { rings.receive() }
+        }
+        keeper.cancel()
+    }
+
+    /** The silent line. Losing it is itself a reason to look: Klipper may have stopped. */
+    private inner class Line(private val target: Target) {
+        /** Tells whether the line is alive, or null while there is none. */
+        private val up = MutableStateFlow<(suspend () -> Boolean)?>(null)
+        private val hurry = Channel<Unit>(Channel.CONFLATED)
+        @Volatile private var run: Job? = null
+
+        suspend fun keep() = coroutineScope {
+            var tries = 0
+            while (true) {
+                val began = SystemClock.elapsedRealtime()
+                val r = launch { QuietWatch(graph.connector, target).run(::ring) { up.value = it } }
+                run = r
+                r.join()
+                up.value = null
+                ring()
+                tries = if (SystemClock.elapsedRealtime() - began > REFRESH_MS) 0 else tries + 1
+                withTimeoutOrNull((5_000L shl tries.coerceAtMost(5)).coerceAtMost(120_000)) { hurry.receive() }
+            }
+        }
+
+        /** Checks the line and gives it a moment to come back if it was dead. */
+        suspend fun mend() {
+            up.value?.let { alive ->
+                if (alive()) return
+                up.value = null
+                run?.cancel()
+            }
+            hurry.trySend(Unit)
+            withTimeoutOrNull(8_000) { up.first { it != null } }
+        }
+    }
+
+    companion object {
+        private const val REFRESH_MS = 60_000L
+        private const val HEARTBEAT_MS = 10 * 60_000L
+        private const val AWAKE_MS = 30_000L
+        private const val GIVE_UP_MS = 30 * 60_000L
+
+        @Volatile var running: PrintMonitor? = null
+            private set
+
+        /** Only while the app is on screen: Android does not allow it from the background. */
+        fun start(context: Context) {
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, PrintMonitor::class.java))
+            } catch (_: Exception) {
+                CheckJob.follow(context)
+            }
+        }
+
+        fun stop(context: Context) { context.stopService(Intent(context, PrintMonitor::class.java)) }
+    }
+}
+
+/** The ten-minute alarm. If the monitor is gone, killed by the system, a job takes over. */
+class Heartbeat : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        PrintMonitor.running?.checkUp() ?: CheckJob.follow(context)
+    }
+}

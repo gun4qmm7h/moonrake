@@ -1,5 +1,6 @@
 package app.moonrake.core.control
 
+import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.alerts.OwnAct
 import app.moonrake.core.files.Files
 import app.moonrake.core.macros.Macro
@@ -195,6 +196,13 @@ class Controls(
         if (!s.online) return Outcome.NotSent("Not connected. Nothing was sent.")
         if (s.status?.print?.state?.active == true) return Outcome.Refused("Not while a print is running")
         return restarting(session.control(if (firmware) "printer.firmware_restart" else "printer.restart"))
+    }
+
+    /** For when Klipper is not running at all. Moonraker can start its service. */
+    suspend fun startKlipper(): Outcome = when {
+        !s.online -> Outcome.NotSent("Not connected. Nothing was sent.")
+        s.klippy != KlippyState.Disconnected -> Outcome.Refused("Klipper is already running")
+        else -> session.control("machine.services.restart", buildJsonObject { put("service", "klipper") })
     }
 
     private fun restarting(o: Outcome): Outcome =

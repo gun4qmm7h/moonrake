@@ -27,6 +27,10 @@ data class Endpoint(val host: String, val port: Int = DEFAULT_PORT, val tls: Boo
             return (if (tls) "https://" else "") + "$h:$port"
         }
 
+    /** An address that only means this printer inside the home network. Tailscale's 100.64.0.0/10 is not one of them. */
+    val isLocal: Boolean
+        get() = LOCAL.containsMatchIn(host) || host.endsWith(".local") || host.endsWith(".lan") || (!host.contains('.') && !host.contains(':'))
+
     /**
      * Webcam URLs are usually relative ("/webcam/?action=stream") and served by the web server that hosts
      * Mainsail, on port 80 (or 443), not by Moonraker's own port.
@@ -49,6 +53,7 @@ data class Endpoint(val host: String, val port: Int = DEFAULT_PORT, val tls: Boo
 
     companion object {
         const val DEFAULT_PORT = 7125
+        private val LOCAL = Regex("""^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|127\.|fe80:)""")
 
         /**
          * Accepts what people paste: "192.168.1.20", "printer:7125", "http://printer.local/", "[fd7a::1]:7125".

@@ -70,6 +70,11 @@ class EndpointTest {
         for (bad in listOf("", "  ", "a b", "ftp://printer", "user@printer", "printer:99999", "http://", "pri\nnter", "file:///etc")) assertNull(bad, Endpoint.parse(bad))
     }
 
+    @Test fun `home addresses are told from ones that work anywhere`() {
+        for (h in listOf("192.168.1.20", "10.0.0.5", "172.20.1.1", "printer.local", "printer", "fe80::1")) assertTrue(h, Endpoint(h).isLocal)
+        for (h in listOf("100.101.102.103", "172.40.0.1", "printer.tail1234.ts.net", "fd7a:115c::1", "11.0.0.1")) assertFalse(h, Endpoint(h).isLocal)
+    }
+
     @Test fun `addresses are built from it`() {
         val e = Endpoint("192.168.1.20")
         assertEquals("http://192.168.1.20:7125/websocket", e.websocket().toString())

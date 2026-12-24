@@ -1,5 +1,6 @@
 package app.moonrake.core
 
+import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.control.Gcode
 import app.moonrake.core.macros.Macro
 import app.moonrake.core.model.PrintState
@@ -9,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -226,6 +228,16 @@ class ControlsTest {
         val back = until("Klipper is back") { it.live && it.status?.let { s -> !s.saveConfigPending && s.mesh.loaded } == true }
         assertEquals("default", back.status!!.mesh.profile)
         assertEquals(listOf("G28", Gcode.MESH, Gcode.SAVE_CONFIG), printer.lines.toList())
+    }
+
+    @Test fun `Klipper can be started when its service is down, and only then`() = Rig().run {
+        live()
+        refused(controls.startKlipper(), "already running")
+        printer.vanish()
+        until("Klipper is gone") { it.online && it.klippy == KlippyState.Disconnected }
+        assertEquals(Outcome.Done, controls.startKlipper())
+        assertEquals("klipper", (mock.calls.last { it.method == "machine.services.restart" }.params["service"] as JsonPrimitive).content)
+        live()
     }
 
     @Test fun `Klipper's refusal reaches the user in plain text`() = Rig().run {

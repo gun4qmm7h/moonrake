@@ -234,6 +234,7 @@ class MockMoonraker(
             "printer.print.cancel" -> run("CANCEL_PRINT")
             "printer.emergency_stop" -> { printer.shutdown("Shutdown due to webhooks request"); reply(ok("ok")) }
             "printer.restart", "printer.firmware_restart" -> { printer.restart(); reply(ok("ok")) }
+            "machine.services.restart" -> { if (text("service") == "klipper") printer.restart(); reply(ok("ok")) }
             "server.gcode_store" -> reply(ok(mapOf("gcode_store" to synchronized(log) { log.toList() })))
             "server.webcams.list" -> reply(ok(mapOf("webcams" to listOf(webcam()))))
             "server.history.list" -> {

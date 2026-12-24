@@ -1,0 +1,48 @@
+package app.moonrake
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import app.moonrake.alerts.AlertCenter
+import app.moonrake.core.control.Controls
+import app.moonrake.core.level.LevelGuide
+import app.moonrake.core.rpc.Http
+import app.moonrake.core.rpc.OkHttpConnector
+import app.moonrake.core.session.PrinterSession
+import app.moonrake.core.session.Target
+import app.moonrake.core.session.Timings
+import app.moonrake.data.KeyVault
+import app.moonrake.data.KeystoreSealer
+import app.moonrake.data.Sealer
+import app.moonrake.data.SettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+
+/** The app's long-lived parts, put together by hand. */
+class Graph(context: Context, sealer: Sealer = KeystoreSealer(), timings: Timings = Timings()) {
+    val context: Context = context.applicationContext
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val settings = SettingsStore(this.context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+    val vault = KeyVault(File(this.context.noBackupFilesDir, "api-key"), sealer)
+    val client = Http.client()
+    val connector = OkHttpConnector(client)
+    private val clock = { SystemClock.elapsedRealtime() }
+    val alerts = AlertCenter(this)
+    val session = PrinterSession(connector, scope, timings, clientVersion = BuildConfig.VERSION_NAME, now = clock)
+    val controls = Controls(session, scope, clock, alerts::noteOwn)
+    val guide = LevelGuide(session, controls, scope, clock)
+
+    val target: Target? get() = settings.now.endpoint?.let { Target(it, vault.read()) }
+
+    /** Points the app at the stored printer. */
+    fun connect() = target.let { session.connectTo(it?.endpoint, it?.apiKey) }
+}
+
+open class MoonrakeApp : Application() {
+    val graph: Graph by lazy { createGraph() }
+    protected open fun createGraph() = Graph(this)
+}
+
+val Context.graph: Graph get() = (applicationContext as MoonrakeApp).graph
