@@ -4,6 +4,7 @@ import app.moonrake.core.files.HistoryPager
 import app.moonrake.core.files.HistoryState
 import app.moonrake.core.files.JobResult
 import app.moonrake.core.session.Outcome
+import app.moonrake.mock.MockFile
 import app.moonrake.mock.MockJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -54,19 +55,27 @@ class HistoryPagerTest {
         p.wait("the second page") { it.jobs.size == 60 }
         printer.printing("bracket_v4.gcode", 0.3)
         val s = p.wait("the new print") { it.jobs.first().result == JobResult.InProgress }
-        assertEquals(61, s.jobs.size)
-        assertEquals(61, s.jobs.map { it.id }.toSet().size)
+        assertEquals("as many as before, so the last one waits on the next page", 60, s.jobs.map { it.id }.toSet().size)
         assertTrue(s.more)
+        p.more()
+        assertEquals(66, p.wait("the rest") { !it.more }.jobs.map { it.id }.toSet().size)
         printer.finishNow()
         assertEquals("cable_clip.gcode", p.wait("its end") { it.jobs.first().result == JobResult.Completed && it.jobs.first().file == "bracket_v4.gcode" }.jobs[1].file)
     }
 
     @Test fun `a print cannot be repeated once its file is deleted`() = Rig().run {
+        past(60)
+        printer.files += MockFile("old_50.gcode")
         val p = pager()
-        assertTrue(p.wait("the list") { it.loaded }.jobs.first { it.file == "fan_duct.gcode" }.exists)
+        fun HistoryState.offers(file: String) = jobs.first { it.file == file }.exists
+        assertTrue(p.wait("the list") { it.loaded }.offers("fan_duct.gcode"))
+        p.more()
+        assertTrue(p.wait("the second page") { it.jobs.size == 60 }.offers("old_50.gcode"))
         live()
         assertEquals(Outcome.Done, controls.deleteFile("fan_duct.gcode"))
-        p.wait("the change") { s -> !s.jobs.first { it.file == "fan_duct.gcode" }.exists }
+        p.wait("the change") { !it.offers("fan_duct.gcode") }
+        assertEquals(Outcome.Done, controls.deleteFile("old_50.gcode"))
+        assertEquals("also far down", 60, p.wait("the change on the second page") { !it.offers("old_50.gcode") }.jobs.size)
     }
 
     @Test fun `a Moonraker without history explains itself`() = Rig().run {

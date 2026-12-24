@@ -90,10 +90,11 @@ class GcodeTest {
     }
 
     @Test fun `file names that could break out of the command are refused`() {
-        for (bad in listOf("a\"b.gcode", "a\nM112.gcode", "a;b.gcode", "a#b.gcode", "a*b.gcode", "a\\b.gcode", "../printer.cfg", "x/../../y.gcode", "", "  ")) {
+        for (bad in listOf("a\\\" M112=\"b.gcode", "a\nM112.gcode", "a;b.gcode", "a#b.gcode", "a*b.gcode", "a\\b.gcode", "../printer.cfg", "x/../../y.gcode", "", "  ")) {
             assertThrows(bad, UnsafeInput::class.java) { Gcode.filePath(bad) }
         }
         assertEquals("sub folder/M\u00FCller's part (2).gcode", Gcode.filePath("/sub folder/M\u00FCller's part (2).gcode"))
+        assertEquals("Moonraker escapes these itself", "the \"best\" part.gcode", Gcode.filePath("the \"best\" part.gcode"))
     }
 
     @Test fun `the console takes one line at a time`() {

@@ -132,6 +132,18 @@ class FileBrowserTest {
         assertEquals(100, b.wait("the matches") { it.loaded && it.searching }.files.size)
     }
 
+    @Test fun `the way back works after many folders`() = Rig().run {
+        val many = (1..15).map { "part %02d".format(it) }
+        printer.folders += many
+        val b = browse()
+        val root = b.wait("the root") { it.loaded }.names()
+        for (f in many) { b.open(f); b.wait(f) { it.loaded && it.folder == f } }
+        b.up()
+        assertEquals(root, b.wait("the root again") { it.loaded && it.folder == "" }.names())
+        b.open(many[0])
+        b.wait("the first one again") { it.loaded && it.folder == many[0] }
+    }
+
     @Test fun `a folder that is gone says so, and a retry can succeed`() = Rig().run {
         val b = browse()
         b.open("missing")

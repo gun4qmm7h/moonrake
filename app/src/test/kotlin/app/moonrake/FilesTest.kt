@@ -157,18 +157,18 @@ class FilesTest : LibraryTest() {
         start(Tab.Files)
         see("Tom's \"best\" part (v2)"); see(long)
         shoot("files_odd_names")
-        tap("Tom's \"best\" part (v2)")
-        see("Rename the file first")
-        top("Print").assertIsNotEnabled()
-        back()
         tap(long)
         top("Print").assertIsEnabled()
         back()
         tap("it's 100% + fine & dandy")
+        top("Print").assertIsEnabled()
+        back()
+        tap("Tom's \"best\" part (v2)")
         tapTop("Print")
-        see("it's 100% + fine & dandy starts right away")
+        see("Tom's \"best\" part (v2) starts right away")
         tapTop(start)
-        untilSent("SDCARD_PRINT_FILE FILENAME=\"it's 100% + fine & dandy.gcode\"")
+        untilSent("SDCARD_PRINT_FILE FILENAME=\"Tom's \\\"best\\\" part (v2).gcode\"")
+        until("it prints") { graph.session.state.value.status?.print?.filename == "Tom's \"best\" part (v2).gcode" }
     }
 
     @Test fun `hundreds of files scroll, and each visit continues where the last one stopped`() {

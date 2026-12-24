@@ -200,9 +200,19 @@ class ControlsTest {
         printer.files += MockFile("x\"\nM112.gcode")
         live()
         refused(controls.startPrint("x\"\nM112.gcode"), "line break")
-        refused(controls.startPrint("x\" M112=\".gcode"), "Rename the file")
-        assertEquals("ready", printer.klippy)
+        refused(controls.startPrint("x\\\" M112=\".gcode"), "Rename the file")
         assertEquals(emptyList<String>(), printer.lines.toList())
+        refused(controls.startPrint("x\" M112=\".gcode"), "Unable to open file")
+        assertEquals("one command with one name", listOf("SDCARD_PRINT_FILE FILENAME=\"x\\\" M112=\\\".gcode\""), printer.lines.toList())
+        assertEquals("ready", printer.klippy)
+    }
+
+    @Test fun `prints a file with quotes in its name`() = Rig().run {
+        val name = "sub/Tom's \"best\" part.gcode"
+        printer.files += MockFile(name)
+        live()
+        assertEquals(Outcome.Done, controls.startPrint(name))
+        until("the print") { it.status?.print?.filename == name }
     }
 
     @Test fun `console and macros`() = Rig().run {

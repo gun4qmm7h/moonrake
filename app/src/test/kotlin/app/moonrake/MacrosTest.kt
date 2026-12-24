@@ -46,7 +46,7 @@ class MacrosTest : LibraryTest() {
     @Test fun `a tap opens the macro, and only Run sends it`() {
         printer.nozzleTemp = 209.0; printer.pace = 5.0
         start(Tab.Macros)
-        tapRow("LOAD_FILAMENT")
+        press("LOAD_FILAMENT")
         see("Default 200"); see("Heats up")
         nothingSent()
         type("TEMP", "210")
@@ -148,6 +148,24 @@ class MacrosTest : LibraryTest() {
         nothingSent()
     }
 
+    @Test fun `a short loss of the connection keeps the search and the place in the list`() {
+        start(Tab.Macros)
+        see("CANCEL_PRINT")
+        scrollTo("ZPROBE")
+        fun drop() { mock.down(); see("Offline"); mock.up(); reconnected() }
+        drop()
+        see("ZPROBE")
+        assertFalse("the top is out of sight", shows("CANCEL_PRINT"))
+        type("Search macros", "print")
+        see("CANCEL_PRINT"); gone("ZPROBE")
+        drop()
+        see("CANCEL_PRINT")
+        assertFalse(shows("ZPROBE"))
+        tap("Clear the search")
+        see("ZPROBE")
+        assertFalse("where it was before the search", shows("CANCEL_PRINT"))
+    }
+
     @Test fun `no macros at all`() {
         mock.canned["printer.objects.list"] = mapOf("objects" to printer.objectNames().filterNot { it.startsWith("gcode_macro") })
         start(Tab.Macros)
@@ -160,7 +178,7 @@ class MacrosTest : LibraryTest() {
         start(Tab.Macros, fontScale = 1.6f)
         see("Favorites")
         shoot("macros_large_text")
-        tapRow("SET_PAUSE_AT_LAYER")
+        scrollTo("SET_PAUSE_AT_LAYER"); press("SET_PAUSE_AT_LAYER")
         see("Not set")
         shoot("macros_parameters_large_text")
     }

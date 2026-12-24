@@ -46,18 +46,16 @@ class HistoryPager(private val session: PrinterSession, private val scope: Corou
     /** Another printer has been set up. */
     fun forget() { _state.value = HistoryState(); refresher.again() }
 
-    private suspend fun page(start: Int): List<HistoryJob> = History.jobs(
-        session.call("server.history.list", buildJsonObject { put("start", start); put("limit", PAGE); put("order", "desc") }),
+    private suspend fun page(start: Int, size: Int = PAGE): List<HistoryJob> = History.jobs(
+        session.call("server.history.list", buildJsonObject { put("start", start); put("limit", size); put("order", "desc") }, SLOW),
     )
 
+    /** Reads as many prints as are here already, because a deleted file changes what can be done with the older ones too. */
     private suspend fun refresh(): Boolean = try {
-        val first = page(0)
+        val size = maxOf(PAGE, _state.value.jobs.size)
+        val jobs = page(0, size)
         val totals = History.totals(session.call("server.history.totals"))
-        _state.update { s ->
-            // Pages loaded earlier stay if the new first page still reaches them.
-            val older = s.jobs.indexOfFirst { it.id == first.lastOrNull()?.id }.let { i -> if (i < 0) emptyList() else s.jobs.drop(i + 1) }
-            HistoryState((first + older).distinctBy { it.id }, totals, loaded = true, more = if (older.isEmpty()) first.size >= PAGE else s.more)
-        }
+        _state.update { HistoryState(jobs.distinctBy { j -> j.id }, totals, loaded = true, more = jobs.size >= size, loadingMore = it.loadingMore) }
         true
     } catch (e: RpcException) {
         _state.update { it.copy(error = words(e)) }
@@ -86,5 +84,6 @@ class HistoryPager(private val session: PrinterSession, private val scope: Corou
 
     companion object {
         const val PAGE = 30
+        private const val SLOW = 20_000L
     }
 }

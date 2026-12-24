@@ -108,7 +108,7 @@ private fun ColumnScope.Browser(ui: Ui, files: FilesState, inUse: InUse?, onOpen
         !files.loaded -> Loading("Reading the files")
         files.empty && files.searching -> Notice("No match", "No file or folder name contains \u201C${files.query.trim()}\u201D.", Glyphs.Search)
         files.empty && files.folder.isNotEmpty() -> Notice("This folder is empty", null, Glyphs.Folder)
-        files.empty -> Notice("No files yet", "Send a print from your slicer and it shows up here.", Glyphs.File)
+        files.empty -> Notice("No files yet", "Files sent from your slicer show up here.", Glyphs.File)
         else -> FileList(ui, files, inUse) { focus.clearFocus(); onOpen(it) }
     }
 }

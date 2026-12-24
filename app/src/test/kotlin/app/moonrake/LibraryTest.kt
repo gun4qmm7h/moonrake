@@ -37,10 +37,15 @@ abstract class LibraryTest : UiTest() {
 
     fun tapTop(name: String) { top(name).performClick(); compose.waitForIdle() }
 
-    /** Scrolls a long list to a row and taps it. Rows further down do not exist until then. */
-    fun tapRow(name: String) {
+    /** Scrolls the list to a row. Rows further down do not exist until then. */
+    fun scrollTo(name: String) {
         until("the list is here") { compose.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(name))
+        compose.waitForIdle()
+    }
+
+    fun tapRow(name: String) {
+        scrollTo(name)
         compose.onNode(hasClickAction() and hasText(name) and hasAnyAncestor(hasScrollToNodeAction())).performClick()
         compose.waitForIdle()
     }

@@ -48,6 +48,8 @@ class FileBrowser(private val session: PrinterSession, scope: CoroutineScope) {
         val error: String? = null,
     ) {
         val view: View get() = if (query.isNotBlank()) View(null) else View(folder)
+
+        fun has(view: View): Boolean = if (view.folder == null) all != null else view.folder in listings
     }
 
     /** What has to be read: a folder, or for null the list of all files. */
@@ -58,7 +60,7 @@ class FileBrowser(private val session: PrinterSession, scope: CoroutineScope) {
     val state: StateFlow<FilesState> = known.map(::show).stateIn(scope, SharingStarted.Eagerly, FilesState())
 
     /** Keeps the list current until cancelled. Call it while the list is on screen. */
-    suspend fun follow() = refresher.keep(known.map { it.view }, ::read)
+    suspend fun follow() = refresher.keep(known.map { it.view }, { known.value.has(it) }, ::read)
 
     /** Tries again after an error. */
     fun again() = refresher.again()

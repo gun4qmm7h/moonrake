@@ -82,7 +82,7 @@ private fun ColumnScope.Blank(log: ConsoleState, model: ConsoleModel) = when {
         PillButton("Try again", model::again, Modifier.fillMaxWidth(), icon = Glyphs.Refresh)
     }
     !log.loaded -> Loading("Reading the console")
-    else -> Notice("Nothing here yet", "Commands and the printer's answers show up here.", Glyphs.Console)
+    else -> Notice("Nothing here yet", "Commands and their answers show up here.", Glyphs.Console)
 }
 
 /** One line above the field while commands cannot reach Klipper, or only some of them can. */

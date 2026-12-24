@@ -2,9 +2,7 @@ package app.moonrake
 
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performScrollToNode
 import app.moonrake.mock.MockFile
 import app.moonrake.mock.MockJob
 import app.moonrake.ui.Page
@@ -22,11 +20,6 @@ class HistoryTest : LibraryTest() {
     private fun many(n: Int) {
         printer.history.clear()
         repeat(n) { i -> printer.history += MockJob("%06X".format(n - i), "part_${n - i}.gcode", "completed", 1_798_000_000.0 - i * 7200, 1_798_003_600.0 - i * 7200, 3_300.0, 3_600.0, 4_000.0) }
-    }
-
-    private fun scrollTo(row: String) {
-        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(row))
-        compose.waitForIdle()
     }
 
     @Test fun `outcomes, totals and details`() {
@@ -64,7 +57,7 @@ class HistoryTest : LibraryTest() {
     @Test fun `a file that is gone cannot be printed again`() {
         start(page = Page.History)
         press("deleted_part")
-        see("no longer on the printer")
+        see("deleted or replaced since")
         assertFalse(offersAgain())
         shoot("history_deleted")
         back()
@@ -72,7 +65,7 @@ class HistoryTest : LibraryTest() {
         assertTrue(offersAgain())
         printer.files.removeIf { it.path == "cable_clip.gcode" }
         mock.broadcast("notify_filelist_changed", null)
-        see("no longer on the printer")
+        see("deleted or replaced since")
         assertFalse(offersAgain())
     }
 
@@ -93,7 +86,7 @@ class HistoryTest : LibraryTest() {
     }
 
     @Test fun `a name that Klipper cannot open says so`() {
-        val name = "caf\u00E9 \"v2\" for Zo\u00EB & friends, a name that goes on and on until it no longer fits on two lines of any phone.gcode"
+        val name = "caf\u00E9 \"v2\" #1 for Zo\u00EB & friends, a name that goes on and on until it no longer fits on two lines of any phone.gcode"
         printer.files += MockFile(name)
         printer.history.add(0, MockJob("00005A", name, "error", 1_798_030_000.0, 1_798_030_020.0, 12.0, 20.0, 3.0))
         start(page = Page.History)
@@ -131,9 +124,10 @@ class HistoryTest : LibraryTest() {
         val here = graph.model.history.state.value.jobs.size
         scrollTo("part_${76 - here}")
         see("Not everything could be read.")
-        val asked = mock.called("server.history.list")
+        fun older() = mock.calls.count { it.method == "server.history.list" && it.params["start"].toString() != "0" }
+        assertEquals(1, older())
         rest(600)
-        assertEquals("it does not keep asking", asked, mock.called("server.history.list"))
+        assertEquals("it does not keep asking", 1, older())
         mock.missing = emptySet()
         tap("Try again")
         gone("Not everything could be read.")
@@ -178,6 +172,19 @@ class HistoryTest : LibraryTest() {
         rest()
         nothingChanged()
         assertEquals(Page.History, nav.page)
+    }
+
+    @Test fun `a short loss of the connection keeps the place in the list`() {
+        many(75)
+        start(page = Page.History)
+        see("part_75")
+        scrollTo("part_55"); scrollTo("part_35")
+        mock.down()
+        see("Offline")
+        mock.up()
+        reconnected()
+        see("part_35")
+        assertFalse("the top is out of sight", shows("part_75"))
     }
 
     @Test fun `another printer does not show the old one's prints`() {
