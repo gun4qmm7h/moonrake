@@ -61,22 +61,30 @@ fun ColumnScope.Notice(title: String, text: String?, icon: ImageVector? = null, 
     Column(Modifier.widthIn(max = 280.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
 }
 
-/** What to say about the connection. Shared by the Print tab, which shows it in the ring, and by [LinkNotice]. */
-data class LinkWords(val title: String, val text: String, val calm: Boolean = false)
+/**
+ * What to say about the connection. [LinkNotice] shows [title] and [text]. The Print tab puts [word] and [short] in the ring.
+ * [calm] is true while waiting is all there is to do.
+ */
+data class LinkWords(val title: String, val text: String, val word: String, val short: String, val calm: Boolean = false)
 
 object LinkText {
     fun of(s: SessionState, address: String): LinkWords = when (val l = s.link) {
-        Link.Off -> LinkWords("Not connected", address, calm = true)
-        Link.Connecting -> LinkWords("Connecting", address, calm = true)
-        is Link.Waiting -> LinkWords("Offline", why(l.error, address))
+        Link.Off -> LinkWords("Not connected", address, "Off", "Not connected", calm = true)
+        Link.Connecting -> LinkWords("Connecting", address, "Connecting", "One moment", calm = true)
+        is Link.Waiting -> if (l.error == LinkError.Unauthorized) LinkWords("API key needed", why(l.error, address), "Locked", "API key needed")
+        else LinkWords("Offline", why(l.error, address), "Offline", "Trying again")
         is Link.Online -> when (s.klippy) {
-            KlippyState.Ready, KlippyState.Unknown -> LinkWords("Connecting", address, calm = true)
-            KlippyState.Startup -> LinkWords("Klipper is starting", "This takes a few seconds.", calm = true)
-            KlippyState.Shutdown -> LinkWords("Klipper has stopped", s.klippyMessage.ifEmpty { "It shut down to protect the printer." })
-            KlippyState.Error -> LinkWords("Klipper reports an error", s.klippyMessage.ifEmpty { "Check its log for the reason." })
-            KlippyState.Disconnected -> LinkWords("Klipper is not running", "Moonraker answers, but Klipper does not. It may still be restarting.")
+            KlippyState.Ready, KlippyState.Unknown -> LinkWords("Connecting", address, "Connecting", "One moment", calm = true)
+            KlippyState.Startup -> LinkWords("Klipper is starting", "This takes a few seconds.", "Starting", "Klipper is starting", calm = true)
+            KlippyState.Shutdown -> LinkWords("Klipper has stopped", reason(s.klippyMessage).ifEmpty { "It shut down to protect the printer." }, "Stopped", "Klipper shut down")
+            KlippyState.Error -> LinkWords("Klipper reports an error", reason(s.klippyMessage).ifEmpty { "Check its log for the reason." }, "Error", "Klipper cannot start")
+            KlippyState.Disconnected -> LinkWords("Klipper is not running", "Moonraker answers, but Klipper does not. It may still be restarting.", "Waiting", "Klipper is not running")
         }
     }
+
+    /** Klipper wraps its message by hand and ends with instructions for the command line, which the buttons below replace. */
+    fun reason(message: String): String = message.substringBefore("Once the underlying issue").substringBefore("Printer is shutdown").substringBefore("Printer is halted")
+        .lines().joinToString(" ") { it.trim() }.trim()
 
     fun why(e: LinkError, address: String): String = when (e) {
         LinkError.Timeout -> "No answer from $address. Is the printer switched on, and is this phone on the same network?"

@@ -7,9 +7,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import app.moonrake.core.net.Endpoint
@@ -103,7 +101,7 @@ abstract class UiTest {
         if (fontScale != 1f) RuntimeEnvironment.setFontScale(fontScale)
         nav.show(tab)
         page?.let(nav::open)
-        graph.settings.update { it.copy(endpoint = Endpoint("127.0.0.1", mock.port)) }
+        graph.settings.update { it.copy(endpoint = Endpoint("127.0.0.1", mock.port), alertsOffered = true) }
         graph.vault.write(key)
         hold = graph.session.hold()
         graph.connect()
@@ -118,7 +116,8 @@ abstract class UiTest {
         throw AssertionError("Timed out waiting until $what. ${graph.session.state.value.copy(info = null)}")
     }
 
-    fun shows(text: String): Boolean = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    /** True when [text] is part of something on screen, written or spoken. The ring says "45 percent" for "45%". */
+    fun shows(text: String): Boolean = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
     fun see(text: String) = until("\"$text\" is on screen") { shows(text) }
     fun gone(text: String) = until("\"$text\" is gone") { !shows(text) }
 
@@ -148,5 +147,6 @@ abstract class UiTest {
         captureScreenRoboImage("../screenshots/$name.png")
     }
 
-    fun text(text: String) = compose.onNodeWithText(text, substring = true)
+    /** The first thing that shows or says [text]. */
+    fun text(text: String): SemanticsNodeInteraction = compose.onAllNodes(hasText(text, substring = true) or hasContentDescription(text, substring = true)).onFirst()
 }

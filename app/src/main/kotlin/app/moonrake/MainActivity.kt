@@ -8,8 +8,15 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.content.getSystemService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.moonrake.alerts.PrintMonitor
 import app.moonrake.core.session.PrinterSession
 import app.moonrake.ui.Root
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var hold: PrinterSession.Hold? = null
@@ -21,6 +28,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         setContent { Root(graph.model) }
+        // Alerts need the monitor, and Android allows starting it only from here, while the app is on screen.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(graph.session.state, graph.settings.flow) { state, settings -> settings.alerts && state.live && state.status?.print?.state?.active == true }
+                    .distinctUntilChanged().collect { if (it && graph.alerts.active) PrintMonitor.start(this@MainActivity) }
+            }
+        }
     }
 
     /** The connection exists only while the app is on screen. */

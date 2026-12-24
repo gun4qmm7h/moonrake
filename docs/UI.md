@@ -86,4 +86,6 @@ message.
 
 Newest first. Rebase onto `main` if you need one.
 
-- (none yet)
+- `Asks.startPrint`: the button that goes ahead now says "Start" instead of "Print", which was also the name of a tab.
+- `UiTest.shows`, `see`, `gone` and `text` also match what a screen reader says (content descriptions).
+- `UiTest.start` marks the one-time alerts offer as answered, so it does not cover the screen.

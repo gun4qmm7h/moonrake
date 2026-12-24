@@ -61,7 +61,7 @@ object Asks {
     ) { ui.act("stop") { ui.model.controls.emergencyStop() } }
 
     fun startPrint(ui: Ui, path: String, then: () -> Unit = {}) = Ask(
-        "Start printing?", "${Format.fileTitle(path)} starts right away. The printer heats up and moves, so make sure the bed is empty.", "Print",
+        "Start printing?", "${Format.fileTitle(path)} starts right away. The printer heats up and moves, so make sure the bed is empty.", "Start",
     ) { ui.act("start", { if (it.ok) then() }) { ui.model.controls.startPrint(path) } }
 
     fun home(ui: Ui, axes: String = "") = Ask(

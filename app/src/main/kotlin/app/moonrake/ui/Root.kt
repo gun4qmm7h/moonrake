@@ -54,6 +54,7 @@ import app.moonrake.ui.parts.Sheet
 import app.moonrake.ui.print.PrintScreen
 import app.moonrake.ui.print.ringColor
 import app.moonrake.ui.settings.SettingsScreen
+import app.moonrake.ui.setup.AlertsOffer
 import app.moonrake.ui.setup.SetupScreen
 import app.moonrake.ui.skip.SkipScreen
 import app.moonrake.ui.theme.Glyphs
@@ -85,6 +86,7 @@ fun Root(model: AppModel, nav: Nav = rememberNav()) = MoonrakeTheme {
                 if (page == null) TabBar(ui)
             }
             if (ui.more) MoreSheet(ui)
+            AlertsOffer(ui)
         }
         SnackbarHost(bar, Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom)).padding(bottom = 76.dp, start = 12.dp, end = 12.dp)) {
             Snackbar(shape = RoundedCornerShape(16.dp), containerColor = Ink.Raised, contentColor = Ink.Text) { Text(it.visuals.message, style = Type.Body) }

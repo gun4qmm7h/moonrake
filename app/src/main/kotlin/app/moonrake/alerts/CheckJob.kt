@@ -7,6 +7,7 @@ import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.getSystemService
+import app.moonrake.data.Settings
 import app.moonrake.graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,29 +58,29 @@ class CheckJob : JobService() {
         private const val MINUTE = 60_000L
         private const val FOLLOW_MAX_S = 7 * 24 * 3600.0
 
-        private fun job(context: Context, id: Int): JobInfo.Builder {
-            // A home address is only worth trying from home. Mobile data would send the request nowhere, or to a stranger.
-            val local = context.graph.settings.now.endpoint?.isLocal ?: true
+        private fun job(context: Context, id: Int, settings: Settings): JobInfo.Builder {
+            // A home address is only worth trying from home. Over mobile data the request would go nowhere, or to a stranger.
+            val local = settings.endpoint?.isLocal ?: true
             return JobInfo.Builder(id, ComponentName(context, CheckJob::class.java))
                 .setRequiredNetworkType(if (local) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
                 .setPersisted(true)
         }
 
+        /** Finds out later how the followed print ended. */
         fun follow(context: Context) {
             if (context.graph.alerts.waiting.job == null) return
             context.getSystemService<JobScheduler>()?.schedule(
-                job(context, FOLLOW).setMinimumLatency(5 * MINUTE).setBackoffCriteria(15 * MINUTE, JobInfo.BACKOFF_POLICY_LINEAR).build(),
+                job(context, FOLLOW, context.graph.settings.now).setMinimumLatency(5 * MINUTE).setBackoffCriteria(15 * MINUTE, JobInfo.BACKOFF_POLICY_LINEAR).build(),
             )
         }
 
-        /** Call after every change of the settings and when the app starts. */
-        fun plan(context: Context) {
+        /** Starts or stops the regular check, whatever the settings say. */
+        fun plan(context: Context, s: Settings) {
             val scheduler = context.getSystemService<JobScheduler>() ?: return
-            val s = context.graph.settings.now
             if (!s.alerts || s.endpoint == null) scheduler.cancel(FOLLOW)
             if (!s.alerts || !s.backgroundCheck || s.endpoint == null) return scheduler.cancel(PERIODIC)
-            val next = job(context, PERIODIC).setPeriodic(15 * MINUTE).build()
-            // Scheduling again would start the interval over.
+            val next = job(context, PERIODIC, s).setPeriodic(15 * MINUTE).build()
+            // Scheduling the same again would start the interval over.
             val current = scheduler.getPendingJob(PERIODIC)
             if (current == null || current.networkType != next.networkType) scheduler.schedule(next)
         }

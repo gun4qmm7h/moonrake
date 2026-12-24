@@ -16,25 +16,28 @@ val Figtree = FontFamily(
     Font(R.font.figtree_medium, FontWeight.Medium),
 )
 
-/** Text styles of the approved design. Digits are all equally wide, so changing numbers do not wobble. */
+/**
+ * Text styles of the approved design. In running text all digits are equally wide, so countdowns do not wobble. The large
+ * figures keep the font's natural spacing, as in the design.
+ */
 object Type {
-    private fun style(size: TextUnit, line: TextUnit, weight: FontWeight) = TextStyle(
-        color = Ink.Text, fontFamily = Figtree, fontSize = size, lineHeight = line, fontWeight = weight, fontFeatureSettings = "tnum",
+    private fun style(size: TextUnit, line: TextUnit, weight: FontWeight, digits: String? = "tnum") = TextStyle(
+        color = Ink.Text, fontFamily = Figtree, fontSize = size, lineHeight = line, fontWeight = weight, fontFeatureSettings = digits,
         platformStyle = PlatformTextStyle(includeFontPadding = false),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
     )
 
     /** The percentage in the ring. */
-    val Huge = style(72.sp, 76.sp, FontWeight.Light)
+    val Huge = style(72.sp, 76.sp, FontWeight.Light, null)
 
     /** Temperatures and other main figures. */
-    val Figure = style(34.sp, 40.sp, FontWeight.Light)
+    val Figure = style(34.sp, 40.sp, FontWeight.Light, null)
 
     /** Title of a sheet, a dialog or a message that fills the screen. */
     val Heading = style(22.sp, 28.sp, FontWeight.Normal)
 
     /** Small figures such as fan and speed, and the main line of a list row. */
-    val Value = style(18.sp, 24.sp, FontWeight.Medium)
+    val Value = style(18.sp, 24.sp, FontWeight.Medium, null)
     val Button = style(17.sp, 22.sp, FontWeight.Medium)
     val Row = style(17.sp, 23.sp, FontWeight.Normal)
     val Body = style(16.sp, 23.sp, FontWeight.Normal)

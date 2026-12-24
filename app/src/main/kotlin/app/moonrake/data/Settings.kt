@@ -12,6 +12,8 @@ data class Settings(
     /** Null until the user has set up a printer. */
     val endpoint: Endpoint? = null,
     val alerts: Boolean = false,
+    /** The user has been asked about alerts once. */
+    val alertsOffered: Boolean = false,
     val alertFinished: Boolean = true,
     val alertAttention: Boolean = true,
     val alertFailed: Boolean = true,
@@ -41,6 +43,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
     private fun read() = Settings(
         endpoint = prefs.getString("host", null)?.let { Endpoint(it, prefs.getInt("port", Endpoint.DEFAULT_PORT), prefs.getBoolean("tls", false)) },
         alerts = prefs.getBoolean("alerts", false),
+        alertsOffered = prefs.getBoolean("alerts_offered", false),
         alertFinished = prefs.getBoolean("alert_finished", true),
         alertAttention = prefs.getBoolean("alert_attention", true),
         alertFailed = prefs.getBoolean("alert_failed", true),
@@ -54,6 +57,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         prefs.edit {
             if (s.endpoint == null) remove("host") else putString("host", s.endpoint.host).putInt("port", s.endpoint.port).putBoolean("tls", s.endpoint.tls)
             putBoolean("alerts", s.alerts)
+            putBoolean("alerts_offered", s.alertsOffered)
             putBoolean("alert_finished", s.alertFinished)
             putBoolean("alert_attention", s.alertAttention)
             putBoolean("alert_failed", s.alertFailed)
