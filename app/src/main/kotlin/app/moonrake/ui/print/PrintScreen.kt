@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.widthIn
@@ -47,6 +45,7 @@ import app.moonrake.ui.Tab
 import app.moonrake.ui.Ui
 import app.moonrake.ui.parts.Ask
 import app.moonrake.ui.parts.Asks
+import app.moonrake.ui.parts.Choice
 import app.moonrake.ui.parts.Figure
 import app.moonrake.ui.parts.FigureBand
 import app.moonrake.ui.parts.LinkButtons
@@ -75,12 +74,13 @@ fun PrintScreen(ui: Ui) {
     Screen(ui, PrintText.title(state), scroll = !wide, arrangement = Arrangement.SpaceBetween) {
         val ring: @Composable () -> Unit = { ProgressRing(ui, state) { if (Stage.of(state).let { it.active || it.over }) panel = Panel.Details } }
         if (wide) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+            PrintViews(ui)
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { ring() }
                 Column(Modifier.weight(1.3f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { Below(ui, state) { panel = it } }
             }
         } else {
-            Spacer(Modifier.height(0.dp)) // The gap under the title is as large as the others.
+            PrintViews(ui)
             ring()
             Below(ui, state) { panel = it }
         }
@@ -91,6 +91,10 @@ fun PrintScreen(ui: Ui) {
     // A sheet with old numbers would be worse than none, so it closes with the connection.
     if (open != null && state.live && status != null && info != null) Panels(ui, open, state, status, info) { panel = null }
 }
+
+/** Switches the Print tab between its two views. */
+@Composable
+fun PrintViews(ui: Ui) = Choice(listOf(Tab.Print, Tab.Gcode), ui.nav.tab, ui.nav::show, { if (it == Tab.Gcode) "G-code" else "Status" })
 
 @Composable
 private fun ProgressRing(ui: Ui, state: SessionState, onClick: () -> Unit) {

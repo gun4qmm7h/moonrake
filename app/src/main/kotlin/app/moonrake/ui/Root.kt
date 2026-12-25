@@ -137,8 +137,8 @@ private fun TabBar(ui: Ui) {
     val inset = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
     val short = isShort()
     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(start = 12.dp, end = 12.dp, top = if (short) 0.dp else 6.dp, bottom = inset.coerceAtLeast(if (short) 6.dp else 22.dp)).selectableGroup()) {
-        for (t in Tab.entries) {
-            val on = t == ui.nav.tab
+        for (t in Tab.entries - Tab.Gcode) {
+            val on = t == ui.nav.tab || t == Tab.Print && ui.nav.tab == Tab.Gcode
             val ink: Color = if (on) tint else Ink.Dim
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).selectable(on, role = Role.Tab) { ui.nav.show(t) }.heightIn(min = 48.dp),

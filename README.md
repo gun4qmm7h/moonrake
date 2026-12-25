@@ -19,7 +19,7 @@ such as Tailscale. No Google services, no account, no tracking: the app contacts
   again after a minute without a tap, or when you leave the screen.
 - **Level the bed**: which knob to turn, which way and how far, then measure again until it is level enough.
 - **Bed mesh**: a height map, and whether knobs can fix what it shows or only the mesh can.
-- **G-code**: the path of a file in 3D, layer by layer. During a print it follows the nozzle. Turn it with one finger, move and
+- **G-code**, a switch at the top of Print: the path of a file in 3D, layer by layer. During a print it follows the nozzle. Turn it with one finger, move and
   zoom with two, double tap to start over. Any file can be previewed from the file list.
 - **Files, macros, console, history**: search, sort, previews, start, delete, macro parameters and favorites.
 - **Alerts** when a print finishes, pauses, runs out of filament, fails or is cancelled, or when Klipper stops.

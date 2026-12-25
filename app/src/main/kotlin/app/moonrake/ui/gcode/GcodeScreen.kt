@@ -75,6 +75,7 @@ import app.moonrake.ui.parts.Screen
 import app.moonrake.ui.parts.TextTap
 import app.moonrake.ui.parts.WhileShown
 import app.moonrake.ui.parts.isShort
+import app.moonrake.ui.print.PrintViews
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
@@ -89,6 +90,7 @@ fun GcodeScreen(ui: Ui) {
     DisposableEffect(model) { model.enter(); onDispose { model.leave() } }
 
     Screen(ui, "G-code", scroll = false) {
+        PrintViews(ui)
         val print = state.status?.print
         // After a restart Klipper has forgotten its last file. What was on screen can stay.
         val file = model.picked ?: print?.filename?.ifEmpty { null } ?: shown?.file

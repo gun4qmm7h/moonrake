@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkInfo
 
-/** The G-code tab. There is no graphics chip here, so the pictures show the flat view. PainterTest draws in 3D. */
+/** The G-code view of the Print tab. There is no graphics chip here, so the pictures show the flat view. PainterTest draws in 3D. */
 class GcodeScreenTest : UiTest() {
     private val made = Slicer().slice(Slicer.bracket())
     private val model get() = graph.model.gcode
@@ -61,6 +61,8 @@ class GcodeScreenTest : UiTest() {
         shoot("files_detail")
         tap("Preview")
         assertEquals(Tab.Gcode, nav.tab)
+        tap("Status"); assertEquals(Tab.Print, nav.tab)
+        tap("G-code"); assertEquals(Tab.Gcode, nav.tab)
         loaded("cable_clip.gcode")
         see("30 / 30"); flat()
         shoot("gcode_preview")

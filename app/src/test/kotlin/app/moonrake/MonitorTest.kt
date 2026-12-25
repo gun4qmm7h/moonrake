@@ -74,6 +74,7 @@ class MonitorTest : AppTest() {
         assertEquals("bracket_v4", title(Notifier.ID_PROGRESS))
         assertEquals("nothing else yet", 1, notices().size)
         val n = notice(Notifier.ID_PROGRESS)!!
+        assertEquals("shown in full on the lock screen", Notification.VISIBILITY_PUBLIC, n.visibility)
         assertTrue("stays while the service runs", n.flags and Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals("the progress makes no sound", NotificationManager.IMPORTANCE_LOW, manager.getNotificationChannel(n.channelId).importance)
         until("the phone may sleep in between") { !ShadowPowerManager.getLatestWakeLock().isHeld }

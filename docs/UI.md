@@ -50,7 +50,7 @@ deleting, calibrating, saving the config, skipping an object and restarting. The
 **Going places.** `ui.nav.open(Page.Level)`, `ui.nav.show(Tab.Print)`, `ui.nav.back()`. For a panel, keep a local state and
 show `Sheet(title, onClose) { ... }`.
 
-**The G-code view** (`ui/gcode`). `GcodeModel` loads and reads a file, `Tracker` (in `core`) finds the nozzle on its path, `PathView`
+**The G-code view** (`ui/gcode`) is `Tab.Gcode`, but has no button in the bar: `PrintViews` switches between it and `Tab.Print`. `GcodeModel` loads and reads a file, `Tracker` (in `core`) finds the nozzle on its path, `PathView`
 draws a `Scene` on a thread of its own with `Painter`. If OpenGL fails, `FlatView` takes over. `PainterTest` draws in 3D on this machine;
 in `UiTest` there is no graphics chip, so set `model.gcode.flat`. `printer.give(path, Slicer().slice(...))` puts real G-code on the mock.
 

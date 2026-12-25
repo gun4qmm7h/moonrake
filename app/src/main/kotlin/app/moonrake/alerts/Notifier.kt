@@ -92,6 +92,7 @@ class Notifier(private val context: Context) {
         }
         return base(PROGRESS).setContentTitle(name.ifEmpty { "Watching the print" }).setContentText(text)
             .setOngoing(true).setSilent(true).setOnlyAlertOnce(true).setShowWhen(false).setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .apply { if (percent != null && !outOfReach) setProgress(100, percent, false) }.build()
     }
 

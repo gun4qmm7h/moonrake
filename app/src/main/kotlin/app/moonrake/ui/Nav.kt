@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.moonrake.ui.theme.Glyphs
 
-/** The bottom bar. */
+/** The bottom bar. The G-code view has no button of its own there: it is the second half of Print, see [PrintViews]. */
 enum class Tab(val label: String, val icon: ImageVector) {
     Print("Print", Glyphs.Print),
     Move("Move", Glyphs.Move),
