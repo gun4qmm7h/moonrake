@@ -103,7 +103,7 @@ object Http {
         .dispatcher(Dispatcher(pool()).apply { maxRequestsPerHost = 4 })
         .socketFactory(DiscardOnClose)
         // No idle connections: after the phone has changed networks they are dead, and the first request would fail on one.
-        .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
+        .connectionPool(ConnectionPool(0, 5, TimeUnit.MINUTES))
         .proxy(Proxy.NO_PROXY)
         .connectTimeout(connectMs, TimeUnit.MILLISECONDS)
         .readTimeout(readMs, TimeUnit.MILLISECONDS)

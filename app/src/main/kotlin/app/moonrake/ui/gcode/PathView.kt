@@ -41,6 +41,9 @@ internal class PathView(context: Context, private val onTrouble: (String) -> Uni
 
     fun show(s: Scene) { scene = s; drawer?.show(s) }
 
+    /** Android makes the surface just before the window is drawn, but Compose gives this view its size after that. So ask once more. */
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { super.onSizeChanged(w, h, oldw, oldh); post { invalidate() } }
+
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
