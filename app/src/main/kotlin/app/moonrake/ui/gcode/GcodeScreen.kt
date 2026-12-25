@@ -173,7 +173,7 @@ private fun ColumnScope.Loaded(ui: Ui, ready: Shown.Ready, status: Status?) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (live) Chip("Live", picked == null, Modifier.weight(1f)) { picked = if (picked == null) layer else null }
             else if (path.layers.size > 1) Chip("All", picked == null, Modifier.weight(1f)) { picked = if (picked == null) layer else null }
-            Chip("To come", model.rest, Modifier.weight(1f)) { model.rest = it }
+            Chip("Ghost", model.rest, Modifier.weight(1f)) { model.rest = it }
             if (model.flat == null) Chip("Top view", above, Modifier.weight(1f)) { above = it }
         }
     }

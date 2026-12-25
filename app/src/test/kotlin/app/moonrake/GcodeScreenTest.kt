@@ -48,7 +48,7 @@ class GcodeScreenTest : UiTest() {
         gone("at the nozzle")
         tap("Live")
         see("at the nozzle")
-        tap("To come"); assertEquals(false, model.rest)
+        tap("Ghost"); assertEquals(false, model.rest)
         nothingSent()
     }
 
