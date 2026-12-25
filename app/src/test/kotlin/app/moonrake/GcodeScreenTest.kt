@@ -2,6 +2,10 @@ package app.moonrake
 
 import android.net.ConnectivityManager
 import android.net.NetworkInfo
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import app.moonrake.mock.Flavor
 import app.moonrake.mock.Slicer
 import app.moonrake.ui.Nav
@@ -68,6 +72,23 @@ class GcodeScreenTest : UiTest() {
         shoot("gcode_preview")
         tap("Show the print")
         loaded("bracket_v4.gcode"); see("at the nozzle")
+        nothingSent()
+    }
+
+    @Test fun `a swipe switches between the views, but not on the picture or the slider`() {
+        printer.give("bracket_v4.gcode", made); printer.printing("bracket_v4.gcode", 0.45)
+        start()
+        text("Nozzle").performTouchInput { swipeLeft() }
+        until("the G-code view is shown") { nav.tab == Tab.Gcode }
+        loaded("bracket_v4.gcode")
+        text("The print in 3D").performTouchInput { swipeRight() }
+        compose.waitForIdle(); assertEquals(Tab.Gcode, nav.tab)
+        compose.onNode(hasContentDescription("Layer")).performTouchInput { swipeRight() }
+        compose.waitForIdle(); assertEquals(Tab.Gcode, nav.tab)
+        see("100 / 100")
+        text("mm high").performTouchInput { swipeRight(startX = 0f, endX = 900f) }
+        until("the status is shown") { nav.tab == Tab.Print }
+        see("Nozzle"); gone("mm high")
         nothingSent()
     }
 

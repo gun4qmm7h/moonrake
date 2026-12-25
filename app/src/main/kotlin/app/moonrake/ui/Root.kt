@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +71,7 @@ import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.MoonrakeTheme
 import app.moonrake.ui.theme.Type
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
 /** The whole app below the activity. */
 @Composable
@@ -87,7 +91,7 @@ fun Root(model: AppModel, nav: Nav = rememberNav()) = MoonrakeTheme {
                 val page = nav.page
                 // Each screen starts with fresh local state, such as an open sheet.
                 Box(Modifier.weight(1f).then(if (page == null) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))) {
-                    key(page ?: nav.tab) { if (page != null) PageContent(ui, page) else TabContent(ui, nav.tab) }
+                    key(page ?: nav.tab.takeIf { it != Tab.Gcode } ?: Tab.Print) { if (page != null) PageContent(ui, page) else TabContent(ui, nav.tab) }
                 }
                 // What is being typed on needs the room above the keyboard more than the tabs do.
                 if (page == null && !keyboardOpen()) TabBar(ui)
@@ -112,11 +116,22 @@ private fun keyboardOpen(): Boolean {
 
 @Composable
 private fun TabContent(ui: Ui, tab: Tab) = when (tab) {
-    Tab.Print -> PrintScreen(ui)
+    Tab.Print, Tab.Gcode -> PrintPager(ui)
     Tab.Move -> MoveScreen(ui)
     Tab.Files -> FilesScreen(ui)
     Tab.Macros -> MacrosScreen(ui)
-    Tab.Gcode -> GcodeScreen(ui)
+}
+
+/** The two views of Print side by side. The 3D picture and the layer slider keep their own sideways drags. */
+@Composable
+private fun PrintPager(ui: Ui) {
+    val views = listOf(Tab.Print, Tab.Gcode)
+    val pager = rememberPagerState(views.indexOf(ui.nav.tab)) { views.size }
+    LaunchedEffect(ui.nav.tab) { pager.animateScrollToPage(views.indexOf(ui.nav.tab)) }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.isScrollInProgress }.drop(1).collect { moving -> if (!moving) ui.nav.show(views[pager.currentPage]) }
+    }
+    HorizontalPager(pager, Modifier.fillMaxSize()) { if (views[it] == Tab.Gcode) GcodeScreen(ui) else PrintScreen(ui) }
 }
 
 @Composable
