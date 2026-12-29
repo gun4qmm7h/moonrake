@@ -95,6 +95,14 @@ class PrintTest : UiTest() {
         assertEquals(Tab.Files, nav.tab)
     }
 
+    @Test fun `Cancel on Obico's warning asks first`() {
+        printer.printing("bracket_v4.gcode", 0.45)
+        start()
+        graph.model.cancelAsked.value = "bracket_v4.gcode"
+        see("Cancel this print?")
+        assertEquals("printing", printer.state)
+    }
+
     @Test fun `pausing, resuming and cancelling`() {
         hot(); printer.printing("bracket_v4.gcode", 0.45)
         start(); see("Pause")

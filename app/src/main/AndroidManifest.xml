@@ -60,6 +60,9 @@
             android:name=".alerts.Heartbeat"
             android:exported="false" />
 
+        <receiver
+            android:name=".alerts.ObicoAction"
+            android:exported="false" />
         <!-- A library would look for a Google font provider at every start. Android's own emoji are fine.
              The class comes with that library, which lint does not see. -->
         <provider

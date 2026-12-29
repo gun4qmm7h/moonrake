@@ -34,6 +34,9 @@ import kotlinx.coroutines.withContext
  * lists do not reload on every visit.
  */
 class AppModel(val graph: Graph) {
+    /** The file whose print a notification asked to cancel, until the screen has put the question. */
+    val cancelAsked = MutableStateFlow<String?>(null)
+
     val scope: CoroutineScope get() = graph.scope
     val session: PrinterSession get() = graph.session
 

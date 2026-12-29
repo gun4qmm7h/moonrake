@@ -23,6 +23,9 @@ import app.moonrake.core.net.Endpoint
 import app.moonrake.core.session.MoonHttp
 import app.moonrake.data.Sealer
 import app.moonrake.data.Settings
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -64,6 +67,33 @@ class MonitorTest : AppTest() {
     @After fun stop() = end()
 
     private fun watching() = until("the monitor follows the print") { graph.alerts.waiting.job != null && mock.bridges == 1 }
+
+    @Config(application = CalmApp::class)
+    @Test fun `goes straight back to Obico after an answer without news`() {
+        var asked = 0
+        val relay = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        relay.createContext("/") { x ->
+            // The first wait ends without news, the second brings the alert.
+            val n = if (x.requestURI.path == "/wait") ++asked else 0
+            if (n == 1) Thread.sleep(1_200)
+            if (n > 2) Thread.sleep(30_000)
+            val alert = if (n >= 2 || x.requestURI.path == "/status" && asked >= 2)
+                """{"id":"1:5","file":"a.gcode","open":true,"test":true}""" else "null"
+            val body = """{"watching":true,"reason":null,"alert":$alert}""".toByteArray()
+            x.sendResponseHeaders(if (x.requestURI.path == "/picture") 404 else 200, body.size.toLong())
+            x.responseBody.use { it.write(body) }
+        }
+        relay.executor = Executors.newCachedThreadPool()
+        relay.start()
+        try {
+            graph.settings.update { it.copy(obico = "127.0.0.1:${relay.address.port}") }
+            printer.printing("bracket_v4.gcode", 0.45)
+            monitor()
+            until("the alert shows, long before the next look") { notice(Notifier.ID_OBICO) != null }
+        } finally {
+            relay.stop(0)
+        }
+    }
 
     @Test fun `follows a print to its end, tells once and goes away`() {
         printer.printing("bracket_v4.gcode", 0.45)

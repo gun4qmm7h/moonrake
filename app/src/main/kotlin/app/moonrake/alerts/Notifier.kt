@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.core.app.NotificationChannelCompat
@@ -21,6 +22,7 @@ import app.moonrake.core.alerts.AlertKind
 import app.moonrake.core.alerts.KlippyState
 import app.moonrake.core.alerts.Look
 import app.moonrake.core.model.PrintState
+import app.moonrake.core.obico.ObicoAlert
 import app.moonrake.core.text.Format
 import java.util.Date
 
@@ -42,6 +44,7 @@ class Notifier(private val context: Context) {
                 channel(FAILED, "Print failed", "When a print fails, is cancelled or Klipper stops", NotificationManager.IMPORTANCE_HIGH),
                 channel(PROGRESS, "Progress", "Shown silently while a print is running", NotificationManager.IMPORTANCE_LOW, quiet = true),
                 channel(ELSEWHERE, "Print started elsewhere", "Found by the background check", NotificationManager.IMPORTANCE_LOW, quiet = true),
+                channel(SUSPECT, "Possible failure", "When Obico thinks a print is going wrong", NotificationManager.IMPORTANCE_HIGH),
             ),
         )
     }
@@ -63,7 +66,7 @@ class Notifier(private val context: Context) {
             AlertKind.Failed, AlertKind.Cancelled -> FAILED to ID_OUTCOME
             AlertKind.Started -> ELSEWHERE to ID_STARTED
         }
-        if (id == ID_OUTCOME) { manager.cancel(ID_ATTENTION); manager.cancel(ID_STARTED) }
+        if (id == ID_OUTCOME) { manager.cancel(ID_ATTENTION); manager.cancel(ID_STARTED); manager.cancel(ID_OBICO) }
         post(
             id,
             base(channel).setContentTitle(a.title).setContentText(a.text).setStyle(NotificationCompat.BigTextStyle().bigText(a.text))
@@ -74,6 +77,50 @@ class Notifier(private val context: Context) {
 
     /** "Paused" is no longer true once the print goes on. */
     fun clearAttention(look: Look) { if (look.status?.print?.state == PrintState.Printing && look.watching?.runout == false) manager.cancel(ID_ATTENTION) }
+
+    /** Obico's warning, with what it saw and the ways to react. */
+    fun suspect(a: ObicoAlert, picture: ByteArray?) {
+        fun act(action: String) = PendingIntent.getBroadcast(
+            context, 0,
+            Intent(context, ObicoAction::class.java).setAction(action)
+                .putExtra(ObicoAction.ID, a.id).putExtra(ObicoAction.FILE, a.file).putExtra(ObicoAction.TEST, a.test),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        // Cancelling is for good, so it opens the app and asks first.
+        val cancel = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(MainActivity.CANCEL_FILE, a.file),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val bitmap = picture?.let {
+            BitmapFactory.decodeByteArray(it, 0, it.size, BitmapFactory.Options().apply { inSampleSize = 2 })
+        }
+        val text = (if (a.test) "Test alert. " else "") + "Obico sees a possible failure in " + Format.fileTitle(a.file)
+        post(
+            ID_OBICO,
+            base(SUSPECT).setContentTitle("Possible print failure").setContentText(text)
+                .setStyle(
+                    if (bitmap == null) NotificationCompat.BigTextStyle().bigText(text)
+                    else NotificationCompat.BigPictureStyle().bigPicture(bitmap).setSummaryText(text),
+                )
+                .setLargeIcon(bitmap).setCategory(NotificationCompat.CATEGORY_ERROR)
+                .addAction(0, "Pause", act(ObicoAction.PAUSE))
+                .addAction(0, "Cancel", cancel)
+                .addAction(0, "Ignore", act(ObicoAction.IGNORE))
+                // No auto-cancel: a tap would hide it unanswered, and Obico raises no other until this one is answered.
+                .setDeleteIntent(act(ObicoAction.IGNORE)).build(),
+        )
+    }
+
+    /** What became of a button press that could not do what it said. */
+    fun suspectNote(text: String) = post(
+        ID_OBICO_NOTE,
+        base(SUSPECT).setContentTitle("Possible print failure").setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setAutoCancel(true).build(),
+    )
+
+    fun clearSuspect() = manager.cancel(ID_OBICO)
 
     /** The silent companion of the running monitor. Gives a time of day rather than minutes left, as that stays true while the phone sleeps. */
     fun progress(look: Look?, file: String?, outOfReach: Boolean): Notification {
@@ -114,9 +161,12 @@ class Notifier(private val context: Context) {
         const val FAILED = "failed"
         const val PROGRESS = "progress"
         const val ELSEWHERE = "elsewhere"
+        const val SUSPECT = "suspect"
         const val ID_PROGRESS = 1
         const val ID_OUTCOME = 2
         const val ID_ATTENTION = 3
         const val ID_STARTED = 4
+        const val ID_OBICO = 5
+        const val ID_OBICO_NOTE = 6
     }
 }

@@ -47,6 +47,7 @@ class CheckJob : JobService() {
             val center = context.graph.alerts
             // The monitor is on it already.
             if (PrintMonitor.running != null || !center.active) return false
+            center.lookAtObico()
             val job = center.waiting.job
             if (id == FOLLOW && (job == null || System.currentTimeMillis() / 1000.0 - job.startedAt > FOLLOW_MAX_S)) return false
             val follower = center.follower() ?: return false

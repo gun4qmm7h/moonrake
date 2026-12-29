@@ -1,0 +1,18 @@
+[Unit]
+Description=Moonrake relay for Obico alerts
+After=network-online.target redis-server.service obico-web.service
+
+[Service]
+User=root
+EnvironmentFile=/opt/obico/.env
+RuntimeDirectory=moonrake-relay
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/obico/backend/.venv/bin/python /opt/moonrake-relay/relay.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/obico/backend /run/moonrake-relay
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

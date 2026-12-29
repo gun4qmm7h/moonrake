@@ -15,7 +15,9 @@ import app.moonrake.core.model.obj
 import app.moonrake.core.model.str
 import app.moonrake.core.rpc.Http
 import app.moonrake.core.rpc.JsonRpc
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,6 +25,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import kotlin.coroutines.resume
@@ -57,6 +60,14 @@ class MoonHttp(private val target: Target, private val client: OkHttpClient) {
         o?.get("result")?.let { if (body.first in 200..299) return it }
         val e = o?.obj("error")
         throw HttpRefused(e?.int("code") ?: body.first, JsonRpc.cleanError(e?.str("message") ?: "HTTP ${body.first}"))
+    }
+
+    /** The one command that works without a lasting connection, for the button of a notification. */
+    suspend fun pause() {
+        val request = Http.request(url("printer/print/pause"), target.apiKey).post(ByteArray(0).toRequestBody()).build()
+        withContext(Dispatchers.IO) {
+            client.newCall(request).execute().use { if (!it.isSuccessful) throw HttpRefused(it.code, "HTTP ${it.code}") }
+        }
     }
 
     /** Throws IOException when the printer cannot be reached. That is never the same as "the print ended". */

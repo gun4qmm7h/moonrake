@@ -39,7 +39,7 @@ import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
 
-private enum class Edit { Address, Key, Font }
+private enum class Edit { Address, Key, Font, Obico }
 
 /** Printer address, API key and alerts. */
 @Composable
@@ -77,6 +77,11 @@ fun SettingsScreen(ui: Ui) {
             detail = "Checks about every 15 minutes, less often while the phone sleeps. Without this, open Moonrake once after starting a print from Mainsail or a slicer.",
         )
 
+        ToggleRow(
+            "Possible failure (Obico)", s.obicoAlerts, { v -> change { it.copy(obicoAlerts = v) } }, enabled = on && s.obico.isNotBlank(),
+            detail = "A warning with a picture when Obico thinks a print is going wrong. It never pauses by itself.",
+        )
+        ListRow("Obico relay", detail = s.obico.ifBlank { "Not set up" }, icon = Glyphs.Settings, onClick = { edit = Edit.Obico })
         GroupTitle("About")
         ListRow("Moonrake ${BuildConfig.VERSION_NAME}", detail = "Free software under the GPL, version 3 or later. No account, no tracking. It talks to your printer and nothing else.", icon = Glyphs.MoonRake)
         ListRow("Figtree typeface", detail = "SIL Open Font License 1.1", icon = Glyphs.File, onClick = { edit = Edit.Font })
@@ -91,6 +96,7 @@ fun SettingsScreen(ui: Ui) {
         Edit.Font -> Sheet("Figtree", { edit = null }) {
             Text(remember { resources.openRawResource(R.raw.figtree_ofl).use { it.readBytes().toString(Charsets.UTF_8) } }, style = Type.Small)
         }
+        Edit.Obico -> ObicoSheet(s.obico, { edit = null }) { address -> change { it.copy(obico = address) } }
         null -> Unit
     }
 }
@@ -105,6 +111,22 @@ private fun AddressSheet(now: String, close: () -> Unit, save: (Endpoint) -> Uni
     }
     AddressField(text, { text = it; error = null }, error, ::done)
     Text("An address at home, or a Tailscale address or name to reach the printer from anywhere. The port is ${Endpoint.DEFAULT_PORT} unless you add another.", style = Type.Label)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton("Back", close, Modifier.weight(1f))
+        PillButton("Save", ::done, Modifier.weight(1.4f), Pill.Primary)
+    }
+}
+
+@Composable
+private fun ObicoSheet(now: String, close: () -> Unit, save: (String) -> Unit) = Sheet("Obico relay", close) {
+    var text by remember { mutableStateOf(now) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun done() {
+        val address = text.trim()
+        if (address.isNotEmpty() && Endpoint.parse(address) == null) error = BAD_ADDRESS else { save(address); close() }
+    }
+    AddressField(text, { text = it; error = null }, error, ::done)
+    Text("The Moonrake relay beside your Obico server, with its port, such as 192.168.1.30:3335. Empty turns it off.", style = Type.Label)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillButton("Back", close, Modifier.weight(1f))
         PillButton("Save", ::done, Modifier.weight(1.4f), Pill.Primary)

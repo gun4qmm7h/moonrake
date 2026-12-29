@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -61,6 +62,7 @@ import app.moonrake.ui.parts.ListRow
 import app.moonrake.ui.parts.Sheet
 import app.moonrake.ui.parts.isShort
 import app.moonrake.ui.print.PrintScreen
+import app.moonrake.ui.print.cancel
 import app.moonrake.ui.print.ringColor
 import app.moonrake.ui.settings.SettingsScreen
 import app.moonrake.ui.setup.AlertsOffer
@@ -103,7 +105,23 @@ fun Root(model: AppModel, nav: Nav = rememberNav()) = MoonrakeTheme {
             Snackbar(shape = RoundedCornerShape(16.dp), containerColor = Ink.Raised, contentColor = Ink.Text) { Text(it.visuals.message, style = Type.Body) }
         }
     }
+    CancelFromNotification(ui)
     AskDialog(ui)
+}
+
+/** Puts the usual "Cancel this print?" once the printer is connected, if that print is still the one running. */
+@Composable
+private fun CancelFromNotification(ui: Ui) {
+    val file by ui.model.cancelAsked.collectAsState()
+    val state by ui.state()
+    LaunchedEffect(file, state.live) {
+        val wanted = file ?: return@LaunchedEffect
+        val print = state.status?.print ?: return@LaunchedEffect
+        if (!state.live) return@LaunchedEffect
+        ui.model.cancelAsked.value = null
+        if (print.state.active && print.filename.substringAfterLast('/') == wanted.substringAfterLast('/')) ui.ask(cancel(ui, print.filename))
+        else ui.say("That print is no longer running.")
+    }
 }
 
 @Composable

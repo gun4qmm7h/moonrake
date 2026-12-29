@@ -1,8 +1,6 @@
 package app.moonrake.ui.print
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -15,12 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,9 +39,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import app.moonrake.core.control.Act
 import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
+import app.moonrake.core.obico.ObicoStatus
 import app.moonrake.core.session.SessionState
 import app.moonrake.core.text.Format
 import app.moonrake.ui.Page
@@ -66,6 +71,8 @@ import app.moonrake.ui.parts.ticking
 import app.moonrake.ui.theme.Glyphs
 import app.moonrake.ui.theme.Ink
 import app.moonrake.ui.theme.Type
+import kotlinx.coroutines.delay
+import java.io.IOException
 
 /** The sheets that can open here. */
 internal enum class Panel { Nozzle, Bed, Preheat, Fan, Speed, Flow, ZOffset, Details }
@@ -92,6 +99,7 @@ fun PrintScreen(ui: Ui) {
         } else {
             PrintViews(ui)
             picture(Modifier.padding(vertical = 8.dp))
+            ObicoLine(ui)
             ring()
             Below(ui, state) { panel = it }
         }
@@ -101,6 +109,27 @@ fun PrintScreen(ui: Ui) {
     val open = panel
     // A sheet with old numbers would be worse than none, so it closes with the connection.
     if (open != null && state.live && status != null && info != null) Panels(ui, open, state, status, info) { panel = null }
+}
+
+/** Whether Obico is watching, asked again every few seconds while the screen is up. Nothing without a relay. */
+@Composable
+private fun ObicoLine(ui: Ui) {
+    val s by ui.settings()
+    if (s.obico.isBlank()) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val status by produceState<ObicoStatus?>(null, s.obico, lifecycle) {
+        val obico = ui.model.graph.alerts.obico() ?: return@produceState
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = try { obico.status() } catch (_: IOException) { ObicoStatus(false, "Out of reach", null) }
+                delay(10_000)
+            }
+        }
+    }
+    status?.let {
+        Text(it.line, Modifier.fillMaxWidth(), style = Type.Label, textAlign = TextAlign.Center,
+            color = if (it.failing) Ink.Red else Ink.Dim)
+    }
 }
 
 /** Switches the Print tab between its two views. */
@@ -202,7 +231,7 @@ private fun Buttons(ui: Ui, stage: Stage, status: Status, open: (Panel) -> Unit)
     }
 }
 
-private fun cancel(ui: Ui, path: String) = Ask(
+internal fun cancel(ui: Ui, path: String) = Ask(
     "Cancel this print?", "${Format.fileTitle(path)} stops for good. It cannot be continued later.", "Cancel print", danger = true, no = "Keep",
 ) { ui.act("cancel") { ui.model.controls.cancel() } }
 

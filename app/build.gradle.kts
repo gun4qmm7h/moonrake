@@ -15,6 +15,9 @@ val signing = Properties().apply { if (signingFile.exists()) signingFile.inputSt
 val localFile = rootProject.file("local.properties")
 val suggestedAddress = Properties().apply { if (localFile.exists()) localFile.inputStream().use { load(it) } }
     .getProperty("moonrake.address", "").filter { it.isLetterOrDigit() || it in ".:-[]" }
+// Likewise the Moonrake relay beside Obico, if there is one: moonrake.obico=192.168.1.30:3335
+val suggestedObico = Properties().apply { if (localFile.exists()) localFile.inputStream().use { load(it) } }
+    .getProperty("moonrake.obico", "").filter { it.isLetterOrDigit() || it in ".:-[]" }
 
 android {
     namespace = "app.moonrake"
@@ -50,10 +53,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
             buildConfigField("String", "SUGGESTED_ADDRESS", "\"$suggestedAddress\"")
+            buildConfigField("String", "SUGGESTED_OBICO", "\"$suggestedObico\"")
         }
         debug {
             applicationIdSuffix = ".debug"
             buildConfigField("String", "SUGGESTED_ADDRESS", "\"\"")
+            buildConfigField("String", "SUGGESTED_OBICO", "\"\"")
         }
     }
 

@@ -2,6 +2,7 @@ package app.moonrake.data
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.moonrake.BuildConfig
 import app.moonrake.core.alerts.AlertKind
 import app.moonrake.core.net.Endpoint
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,10 @@ data class Settings(
     val alertFailed: Boolean = true,
     /** Looks for prints started elsewhere about every 15 minutes. */
     val backgroundCheck: Boolean = false,
+    /** A notification when Obico sees a possible failure. Only with [alerts] on. */
+    val obicoAlerts: Boolean = true,
+    /** The Moonrake relay beside Obico as "host:port", or empty without one. */
+    val obico: String = "",
     val favorites: Set<String> = emptySet(),
     val hideTemperatures: Boolean = true,
     /** Null shows the camera picture in its own colors. */
@@ -57,6 +62,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
         alertAttention = prefs.getBoolean("alert_attention", true),
         alertFailed = prefs.getBoolean("alert_failed", true),
         backgroundCheck = prefs.getBoolean("background_check", false),
+        obicoAlerts = prefs.getBoolean("obico_alerts", true),
+        obico = prefs.getString("obico", null) ?: BuildConfig.SUGGESTED_OBICO,
         favorites = prefs.getStringSet("favorites", null)?.toSet().orEmpty(),
         hideTemperatures = prefs.getBoolean("hide_temperatures", true),
         cameraTint = prefs.getString("camera_tint", null)?.let { name -> CameraTint.entries.find { it.name == name } },
@@ -68,6 +75,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
             if (s.endpoint == null) remove("host") else putString("host", s.endpoint.host).putInt("port", s.endpoint.port).putBoolean("tls", s.endpoint.tls)
             putBoolean("alerts", s.alerts)
             putBoolean("alerts_offered", s.alertsOffered)
+            putBoolean("obico_alerts", s.obicoAlerts)
+            putString("obico", s.obico)
             putBoolean("alert_finished", s.alertFinished)
             putBoolean("alert_attention", s.alertAttention)
             putBoolean("alert_failed", s.alertFailed)

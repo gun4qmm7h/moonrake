@@ -30,11 +30,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 
 /** How often the monitor looks, and how long it keeps trying. Tests use shorter times. */
 data class Pace(
@@ -68,6 +70,7 @@ class PrintMonitor : Service() {
     /** What the silent notification says at the moment. */
     @Volatile private var shown: Notification? = null
 
+    private val obicoDoubts = Channel<Unit>(Channel.CONFLATED)
     /** Reasons to look at the printer now. */
     private val rings = Channel<Unit>(Channel.CONFLATED)
 
@@ -145,6 +148,7 @@ class PrintMonitor : Service() {
     /** Time has passed or the network has changed, so the line may be dead without having said so. */
     fun checkUp() {
         doubts.trySend(Unit)
+        obicoDoubts.trySend(Unit)
         ring()
     }
 
@@ -157,6 +161,7 @@ class PrintMonitor : Service() {
         val follower = center.follower() ?: return@coroutineScope
         val line = Line(target)
         val keeper = launch { line.keep() }
+        val ears = launch { listenToObico() }
         shown = null
         var last: Look? = null
         var contact = SystemClock.elapsedRealtime()
@@ -164,6 +169,7 @@ class PrintMonitor : Service() {
         while (center.active) {
             wake.acquire(AWAKE_MS)
             val look = center.look(follower)
+            center.lookAtObico()
             val job = center.waiting.job
             if (look != null) {
                 contact = SystemClock.elapsedRealtime()
@@ -188,6 +194,25 @@ class PrintMonitor : Service() {
             withTimeoutOrNull(if (misses == 0) pace.refreshMs else (pace.retryMs shl (misses - 1).coerceAtMost(4)).coerceAtMost(pace.refreshMs)) { rings.receive() }
         }
         keeper.cancel()
+        ears.cancel()
+    }
+
+    /** A second silent line, to Obico. A new warning rings like a change at the printer, so the phone need not poll. */
+    private suspend fun listenToObico() {
+        var heard: String? = null
+        while (true) {
+            val obico = graph.alerts.obico()?.takeIf { graph.alerts.obicoActive }
+            val answer = try { obico?.await(heard) } catch (_: IOException) { null }
+            val alert = answer?.alert
+            if (alert != null && alert.open && alert.id != heard) {
+                heard = alert.id
+                ring()
+            } else if (answer == null) {
+                // A delay here stands still while the phone sleeps, so it is only for a relay in trouble. shortcut: the relay
+                // itself holds each answer back, so there is no guard against one that answers at once.
+                withTimeoutOrNull(pace.refreshMs) { obicoDoubts.receive() }
+            }
+        }
     }
 
     /** The silent line. Losing it is itself a reason to look: Klipper may have stopped. */

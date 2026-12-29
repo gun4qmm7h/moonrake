@@ -1,5 +1,6 @@
 package app.moonrake
 
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Bundle
@@ -19,6 +20,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val CANCEL_FILE = "cancel_file"
+    }
+
     private var hold: PrinterSession.Hold? = null
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = graph.session.checkNow()
@@ -27,6 +32,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) askToCancel(intent)
         setContent { Root(graph.model) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -40,6 +46,16 @@ class MainActivity : ComponentActivity() {
                     }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        askToCancel(intent)
+    }
+
+    /** "Cancel" on Obico's warning. The screen asks before anything happens. */
+    private fun askToCancel(intent: Intent?) {
+        intent?.getStringExtra(CANCEL_FILE)?.let { graph.model.cancelAsked.value = it }
     }
 
     /** The connection exists only while the app is on screen. */
