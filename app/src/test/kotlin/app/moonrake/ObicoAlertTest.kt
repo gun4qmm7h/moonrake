@@ -1,5 +1,7 @@
 package app.moonrake
 
+import android.app.Notification
+import android.graphics.Bitmap
 import app.moonrake.alerts.Notifier
 import app.moonrake.core.obico.ObicoAlert
 import app.moonrake.core.obico.ObicoStatus
@@ -7,6 +9,7 @@ import app.moonrake.data.Settings
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ObicoAlertTest : AppTest() {
@@ -58,5 +61,16 @@ class ObicoAlertTest : AppTest() {
         printer.printing("bracket_v4.gcode", 0.45)
         press("sub/bracket_v4.gcode")
         until("the printer is paused") { printer.state == "paused" }
+    }
+
+    @Test fun `the opened notice shows the picture without a second small copy`() {
+        settings { it.copy(alerts = true, obico = "127.0.0.1:1") }
+        val png = java.io.ByteArrayOutputStream().also {
+            Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        runBlocking { graph.alerts.heard(alert) { png } }
+        val extras = notice(Notifier.ID_OBICO)!!.extras
+        assertTrue(extras.containsKey(Notification.EXTRA_LARGE_ICON_BIG))
+        assertNull(extras.get(Notification.EXTRA_LARGE_ICON_BIG))
     }
 }

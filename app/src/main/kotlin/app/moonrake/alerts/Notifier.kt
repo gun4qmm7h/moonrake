@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.text.format.DateFormat
@@ -102,7 +103,8 @@ class Notifier(private val context: Context) {
             base(SUSPECT).setContentTitle("Possible print failure").setContentText(text)
                 .setStyle(
                     if (bitmap == null) NotificationCompat.BigTextStyle().bigText(text)
-                    else NotificationCompat.BigPictureStyle().bigPicture(bitmap).setSummaryText(text),
+                    // The small copy is for the closed notice only. Opened, the picture itself is enough.
+                    else NotificationCompat.BigPictureStyle().bigPicture(bitmap).bigLargeIcon(null as Bitmap?).setSummaryText(text),
                 )
                 .setLargeIcon(bitmap).setCategory(NotificationCompat.CATEGORY_ERROR)
                 .addAction(0, "Pause", act(ObicoAction.PAUSE))
