@@ -12,7 +12,8 @@ such as Tailscale. No Google services, no account, no tracking: the app contacts
 
 ## What it does
 
-- **Print**: progress, time left, temperatures, fan, speed, flow, Z offset, pause, resume, cancel, camera. The ring turns
+- **Print**: progress, time left, temperatures, fan, speed, flow, Z offset, pause, resume, cancel, with the live
+  camera picture on top. A tap fills the screen with it, and its colors can be changed there. The ring turns
   amber from 80 percent on and green when the print is done.
 - **Skip an object** that has failed, on a map of the bed, and let the rest finish.
 - **Move**: jog, home, extrude and retract, load and unload filament, motors off. Movement has to be unlocked and locks itself

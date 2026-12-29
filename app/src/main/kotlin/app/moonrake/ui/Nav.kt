@@ -20,7 +20,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
     Gcode("G-code", Glyphs.Gcode),
 }
 
-/** Screens that open on top of a tab, with a back arrow and without the bottom bar. */
+/** Screens that open on top of a tab, with a back arrow and without the bottom bar. Camera is the full screen picture. */
 enum class Page { Camera, Skip, Bed, Level, History, Console, Settings }
 
 @Stable

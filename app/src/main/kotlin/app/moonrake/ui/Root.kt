@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import app.moonrake.ui.bed.LevelScreen
 import app.moonrake.ui.bed.MeshScreen
-import app.moonrake.ui.camera.CameraScreen
+import app.moonrake.ui.camera.CameraFull
 import app.moonrake.ui.console.ConsoleScreen
 import app.moonrake.ui.console.unreadErrors
 import app.moonrake.ui.files.FilesScreen
@@ -136,7 +136,7 @@ private fun PrintPager(ui: Ui) {
 
 @Composable
 private fun PageContent(ui: Ui, page: Page) = when (page) {
-    Page.Camera -> CameraScreen(ui)
+    Page.Camera -> CameraFull(ui)
     Page.Skip -> SkipScreen(ui)
     Page.Bed -> MeshScreen(ui)
     Page.Level -> LevelScreen(ui)
@@ -172,7 +172,6 @@ private fun MoreSheet(ui: Ui) {
     fun go(p: Page) { ui.more = false; ui.nav.open(p) }
     Sheet("More", { ui.more = false }) {
         Column {
-            ListRow("Camera", icon = Glyphs.Camera, onClick = { go(Page.Camera) })
             val status = state.status
             if (status != null && status.print.state.active && status.exclude.objects.isNotEmpty()) {
                 ListRow("Skip an object", icon = Glyphs.Skip, detail = "Leave out a part that has failed", onClick = { go(Page.Skip) })

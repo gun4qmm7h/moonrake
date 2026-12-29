@@ -8,6 +8,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Colors the camera picture can be shown in, as factors for red, green and blue. [mono] makes them from brightness alone.
+ * Measured on a night camera, whose picture is pink: Clear takes the pink out and shows the most detail.
+ */
+enum class CameraTint(val label: String, val red: Float, val green: Float, val blue: Float, val mono: Boolean = true) {
+    Clear("Clear", 0.95f, 1.65f, 1.1f, mono = false),
+    Gray("Gray", 1.3f, 1.3f, 1.3f),
+    Green("Green", 0.6f, 1.3f, 0.6f),
+    Amber("Amber", 1.3f, 1f, 0.52f),
+    Blue("Blue", 0.65f, 1.05f, 1.3f),
+}
+
 data class Settings(
     /** Null until the user has set up a printer. */
     val endpoint: Endpoint? = null,
@@ -21,6 +33,8 @@ data class Settings(
     val backgroundCheck: Boolean = false,
     val favorites: Set<String> = emptySet(),
     val hideTemperatures: Boolean = true,
+    /** Null shows the camera picture in its own colors. */
+    val cameraTint: CameraTint? = null,
 ) {
     fun wants(kind: AlertKind): Boolean = alerts && when (kind) {
         AlertKind.Finished -> alertFinished
@@ -45,6 +59,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         backgroundCheck = prefs.getBoolean("background_check", false),
         favorites = prefs.getStringSet("favorites", null)?.toSet().orEmpty(),
         hideTemperatures = prefs.getBoolean("hide_temperatures", true),
+        cameraTint = prefs.getString("camera_tint", null)?.let { name -> CameraTint.entries.find { it.name == name } },
     )
 
     @Synchronized fun update(change: (Settings) -> Settings) {
@@ -59,6 +74,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             putBoolean("background_check", s.backgroundCheck)
             putStringSet("favorites", s.favorites)
             putBoolean("hide_temperatures", s.hideTemperatures)
+            putString("camera_tint", s.cameraTint?.name)
         }
         _flow.value = s
     }

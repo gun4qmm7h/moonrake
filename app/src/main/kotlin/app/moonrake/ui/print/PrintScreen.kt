@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.moonrake.core.control.Act
@@ -41,8 +43,11 @@ import app.moonrake.core.model.PrinterInfo
 import app.moonrake.core.model.Status
 import app.moonrake.core.session.SessionState
 import app.moonrake.core.text.Format
+import app.moonrake.ui.Page
 import app.moonrake.ui.Tab
 import app.moonrake.ui.Ui
+import app.moonrake.ui.camera.CameraView
+import app.moonrake.ui.camera.cameras
 import app.moonrake.ui.parts.Ask
 import app.moonrake.ui.parts.Asks
 import app.moonrake.ui.parts.Choice
@@ -65,22 +70,28 @@ import app.moonrake.ui.theme.Type
 /** The sheets that can open here. */
 internal enum class Panel { Nozzle, Bed, Preheat, Fan, Speed, Flow, ZOffset, Details }
 
-/** The main screen: the ring, temperatures, the values that are tuned while printing, and what to do next. */
+/** The main screen: the first camera if there is one, the ring, temperatures, the values that are tuned while printing, and what to do next. */
 @Composable
 fun PrintScreen(ui: Ui) {
     val state by ui.state()
     var panel by remember { mutableStateOf<Panel?>(null) }
     val wide = isShort()
+    val cam = cameras(ui)?.let { it.getOrNull(ui.camera) ?: it.firstOrNull() }?.takeIf { state.online }
     Screen(ui, PrintText.title(state), scroll = !wide, arrangement = Arrangement.SpaceBetween) {
-        val ring: @Composable () -> Unit = { ProgressRing(ui, state) { if (Stage.of(state).let { it.active || it.over }) panel = Panel.Details } }
+        val ring: @Composable () -> Unit = { ProgressRing(ui, state, if (cam != null && !wide) 180.dp else 280.dp) { if (Stage.of(state).let { it.active || it.over }) panel = Panel.Details } }
+        val picture: @Composable (Modifier) -> Unit = { m ->
+            if (cam != null) CameraView(ui, cam, m.clip(RoundedCornerShape(20.dp)).clickable(onClickLabel = "Full screen") { ui.nav.open(Page.Camera) })
+        }
         if (wide) {
             PrintViews(ui)
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (cam != null) Box(Modifier.weight(1f)) { picture(Modifier) }
                 Box(Modifier.weight(1f)) { ring() }
                 Column(Modifier.weight(1.3f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) { Below(ui, state) { panel = it } }
             }
         } else {
             PrintViews(ui)
+            picture(Modifier.padding(vertical = 8.dp))
             ring()
             Below(ui, state) { panel = it }
         }
@@ -97,7 +108,7 @@ fun PrintScreen(ui: Ui) {
 fun PrintViews(ui: Ui) = Choice(listOf(Tab.Print, Tab.Gcode), ui.nav.tab, ui.nav::show, { if (it == Tab.Gcode) "G-code" else "Status" })
 
 @Composable
-private fun ProgressRing(ui: Ui, state: SessionState, onClick: () -> Unit) {
+private fun ProgressRing(ui: Ui, state: SessionState, max: Dp, onClick: () -> Unit) {
     val words = PrintText.ring(state)
     val blocked = blockedByAndroid(ui, state)
     val link = if (words == null) LinkText.of(state, ui.model.session.endpoint?.label.orEmpty(), blocked) else null
@@ -105,7 +116,7 @@ private fun ProgressRing(ui: Ui, state: SessionState, onClick: () -> Unit) {
     val wait = retrySeconds(ui, state.link)
     val small = words?.small ?: if (wait != null && link!!.word == "Offline" && !blocked) (if (wait < 1) "Trying again" else "Trying again in $wait s") else link!!.short
     val tap = Stage.of(state).let { it.active || it.over }
-    Ring(words?.fraction, ringColor(state)) { scale ->
+    Ring(words?.fraction, ringColor(state), max = max) { scale ->
         val spoken = Modifier.clearAndSetSemantics {
             contentDescription = "${big.replace("%", " percent")}, $small"
             if (tap) { role = Role.Button; onClick("Details") { onClick(); true } }

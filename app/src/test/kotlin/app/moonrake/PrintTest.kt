@@ -3,15 +3,19 @@ package app.moonrake
 import app.moonrake.core.session.Link
 import app.moonrake.core.session.LastSeen
 import app.moonrake.core.session.SessionState
+import app.moonrake.data.CameraTint
+import app.moonrake.data.SettingsStore
 import app.moonrake.mock.MockCamera
 import app.moonrake.ui.Page
 import app.moonrake.ui.Tab
+import app.moonrake.ui.camera.sideways
 import app.moonrake.ui.parts.LinkText
 import app.moonrake.ui.print.PrintText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 class PrintTest : UiTest() {
@@ -24,6 +28,40 @@ class PrintTest : UiTest() {
         text("45 percent").performClick()
         see("Done around")
         shoot("print_details")
+    }
+
+    @Test fun `the camera is part of the status`() {
+        mock.camera = MockCamera.Working
+        hot(); printer.printing("bracket_v4.gcode", 0.45)
+        start(); see("45 percent"); see("Live picture from printer")
+        shoot("print_camera")
+        text("Live picture from printer").performClick()
+        see("full screen")
+        assertEquals(Page.Camera, nav.page)
+        shoot("camera_full")
+        tap("Hue")
+        for (t in CameraTint.entries) {
+            tap(t.label)
+            assertEquals(t, graph.settings.now.cameraTint)
+            shoot("camera_${t.name.lowercase()}")
+        }
+        assertEquals("kept for the next start", CameraTint.Blue, SettingsStore(RuntimeEnvironment.getApplication().getSharedPreferences("settings", 0)).now.cameraTint)
+        tap("Original colors")
+        assertNull(graph.settings.now.cameraTint)
+        compose.runOnIdle { nav.back() }
+        gone("full screen"); see("45 percent")
+    }
+
+    @Test fun `the full screen picture follows the side the phone is held on`() {
+        assertEquals(90f, sideways(270)); assertEquals(-90f, sideways(90))
+        for (upright in listOf(-1, 0, 30, 180, 350)) assertNull(sideways(upright))
+    }
+
+    @Config(qualifiers = "w914dp-h411dp-land-420dpi")
+    @Test fun `the camera on its side`() {
+        mock.camera = MockCamera.Working
+        start(page = Page.Camera); see("full screen")
+        shoot("camera_full_landscape")
     }
 
     @Test fun `almost done`() {
@@ -160,8 +198,11 @@ class PrintTest : UiTest() {
         hot(); printer.printing("bracket_v4.gcode", 0.45)
         start(); tap("More"); see("Skip an object")
         shoot("more")
-        tap("Camera")
-        assertEquals(Page.Camera, nav.page)
+    }
+
+    @Test fun `a camera that fails can be tried again`() {
+        hot(); printer.printing("bracket_v4.gcode", 0.45)
+        start(); see("45 percent")
         see("The camera service is not running (502).")
         shoot("camera_offline")
         mock.camera = MockCamera.Working

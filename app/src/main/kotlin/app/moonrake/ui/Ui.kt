@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -27,6 +28,9 @@ class Ui(val model: AppModel, val nav: Nav) {
 
     /** The "More" sheet is open. */
     var more by mutableStateOf(false)
+
+    /** Which camera is showing, in the status and in full screen. */
+    var camera by mutableIntStateOf(0)
 
     fun say(text: String) = model.say(text)
 
